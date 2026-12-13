@@ -4,7 +4,7 @@
   "version": "2.0.0",
   "description": "Open any site on a Samsung TV, control it with a remote cursor, find videos and play them full screen.",
   "packageType": "mods",
-  "websiteURL": "__PORTAL_URL__",
+  "websiteURL": "https://christianheidorn.github.io/tv-app/",
   "main": "dist/userScript.js",
   "keys": [
     "ColorF0Red",

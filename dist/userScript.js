@@ -17,7 +17,7 @@
   window.__tvbLoaded = true;
 
   // Set by scripts/configure.sh. Not configured = local test setup.
-  var PORTAL_URL = '__PORTAL_URL__';
+  var PORTAL_URL = 'https://christianheidorn.github.io/tv-app/';
   if (PORTAL_URL.indexOf('__') === 0) PORTAL_URL = '/docs/index.html';
 
   var IS_TOP = false;
