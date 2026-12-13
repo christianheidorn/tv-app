@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, height=1080">
+  <title>TV Browser</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Home: address bar, actions, bookmarks -->
+<section id="home" class="view">
+  <header>
+    <h1>TV Browser</h1>
+    <p class="hint">Arrows: move &middot; OK: select &middot; Back: return &middot; Red: delete bookmark</p>
+  </header>
+
+  <div id="url-box" class="focusable field" tabindex="0">
+    <input id="url" type="url" tabindex="-1" autocomplete="off" spellcheck="false"
+           placeholder="Press OK, then type a web address or a stream URL (.m3u8, .mp4)">
+  </div>
+
+  <div class="actions">
+    <button class="focusable" data-action="browse">Open page</button>
+    <button class="focusable" data-action="scan">Find videos</button>
+    <button class="focusable" data-action="play">Play as video</button>
+    <button class="focusable" data-action="external">Open in TV browser</button>
+    <button class="focusable" data-action="save">Save bookmark</button>
+  </div>
+
+  <h2>Bookmarks</h2>
+  <ul id="bookmarks" class="grid"></ul>
+</section>
+
+<!-- Browse: the site in a full-screen frame -->
+<section id="browse" class="view">
+  <div class="toolbar">
+    <button class="focusable" data-action="back">&#9664; Back</button>
+    <button class="focusable" data-action="scan-current">Find videos on this page</button>
+    <button class="focusable" data-action="external-current">Open in TV browser</button>
+    <button class="focusable" data-action="enter-frame">Use page &#9660;</button>
+    <span id="browse-url" class="hint"></span>
+  </div>
+  <iframe id="frame" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>
+</section>
+
+<!-- Results: video streams found on a page -->
+<section id="results" class="view">
+  <h2 id="results-title">Videos found</h2>
+  <p id="results-source" class="hint"></p>
+  <ul id="result-list" class="list"></ul>
+  <p class="hint">OK: play (or scan an embedded player) &middot; Back: return</p>
+</section>
+
+<!-- Player: full-screen video -->
+<section id="player" class="view">
+  <video id="video" playsinline></video>
+  <div id="osd">
+    <div id="osd-title"></div>
+    <div class="progress"><div id="progress-fill"></div></div>
+    <div class="osd-row">
+      <span id="osd-time"></span>
+      <span class="hint">OK: play/pause &middot; &#9664; &#9654;: 10 s &middot; &#9650; &#9660;: 1 min &middot; Back: close</span>
+    </div>
+  </div>
+  <div id="player-msg"></div>
+</section>
+
+<div id="toast" role="status"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

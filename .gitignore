@@ -1,0 +1,10 @@
+# Local tool settings
+.claude/
+
+# macOS
+.DS_Store
+
+# Tizen build output
+*.wgt
+.buildResult/
+.sign/

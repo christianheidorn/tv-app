@@ -1,0 +1,150 @@
+# TV Browser for Samsung Smart TVs (TizenBrew module)
+
+TV Browser opens web sites on a Samsung Tizen TV. You control the sites with the remote, find their videos, and play the videos full screen.
+
+TV Browser is a **TizenBrew module**. TizenBrew is an open-source tool for Samsung TVs. It opens a site as the main page and adds a script of the module to each page. Thus sites that block display in frames (`X-Frame-Options`, `CSP frame-ancestors`) open correctly, and your login on the site stays active.
+
+## Functions
+
+| Function | Description |
+|---|---|
+| **Home screen (portal)** | Address field and bookmarks. TizenBrew opens it when you start the module. |
+| **Remote cursor** | The arrows move a cursor. OK clicks. The page scrolls when the cursor touches an edge. Clicks also work in embedded frames from other sites. |
+| **Video finder (Green)** | Shows all video players on the page, also the players in embedded frames. It also shows the stream addresses (`.m3u8`, `.mpd`, `.mp4`, `.webm`) that the page loads. This includes streams that a player makes with JavaScript. |
+| **Full screen (Blue)** | Puts the largest video of the page in full screen, also when the video is in an embedded frame. |
+| **Own player** | Plays a stream address from the video finder in a full-screen player. |
+| **Bookmarks** | Red > "Save as bookmark" saves the current page on the home screen. |
+
+## Remote control
+
+### On a site
+
+| Key | Result |
+|---|---|
+| Arrows | Move the cursor |
+| OK | Click at the cursor |
+| Back | Previous page. On the first page: home screen. |
+| **Red** | Menu: home, find videos, full screen, save bookmark, back, reload, cursor on/off |
+| **Green** | Video finder |
+| **Yellow** | Home screen |
+| **Blue** | Main video full screen |
+| Play/Pause, Rewind, Fast forward | Control the main video |
+
+When you click a text field, the TV keyboard opens. Left and Right move in the text. Up or Down closes the field and moves the cursor again.
+
+Some sites have their own remote-control navigation (for example YouTube TV). On these sites, set the cursor to off (Red > "Cursor"). Then the arrows and OK go to the site. The color keys stay active. The setting is kept for each site.
+
+### In full screen
+
+| Key | Result |
+|---|---|
+| OK, Play/Pause | Play or pause |
+| Left / Right, Rewind / Fast forward | 10 seconds back or forward |
+| Up / Down | 1 minute forward or back |
+| Back, Blue, Stop | Close full screen |
+
+## File structure
+
+```
+package.json            TizenBrew module data (type "mods", portal URL, script, keys)
+dist/userScript.js      Script that TizenBrew adds to each page and frame
+docs/                   Home screen (portal), published with GitHub Pages
+  index.html
+  portal.css
+  portal.js
+scripts/configure.sh    Writes your GitHub Pages address into the module
+test/                   Local test site with a cross-origin frame
+app/                    Version 1: standalone Tizen app with frames (see below)
+```
+
+## Installation
+
+### 1. Publish the module on GitHub
+
+The repository must be **public**. TizenBrew loads the module through jsDelivr, and jsDelivr reads only public repositories.
+
+1. Make a new public repository on GitHub, for example `tv-app`.
+2. Write your GitHub user name and the repository name into the module:
+
+```bash
+scripts/configure.sh YOUR-GITHUB-USER tv-app
+```
+
+3. Push the project to the repository:
+
+```bash
+git init && git add . && git commit -m "TV Browser module"
+```
+
+```bash
+git remote add origin https://github.com/YOUR-GITHUB-USER/tv-app.git && git branch -M main && git push -u origin main
+```
+
+4. On GitHub, open **Settings > Pages**. Set **Source** to "Deploy from a branch", branch `main`, folder `/docs`. Click **Save**.
+5. After approximately 1 minute, open `https://YOUR-GITHUB-USER.github.io/tv-app/` in a browser. Make sure that the home screen shows.
+
+### 2. Install TizenBrew on the TV
+
+Follow the TizenBrew guide: <https://github.com/reisxd/TizenBrew>. In short:
+
+1. On the TV, open **Apps**. On the remote, press `1`, `2`, `3`, `4`, `5`.
+2. Set **Developer mode** to **On**. Type the IP address of your computer. Restart the TV.
+3. On your computer, start the **TizenBrew Installer** and select **Install TizenBrew**.
+4. TVs with Tizen 7 or newer: log in with a Samsung account when the installer asks for it.
+
+**Note:** TizenBrew needs Tizen 3.0 or newer (TVs from 2017). The TizenBrew guide tells you that the installation can fail on TVs with Tizen 8 or newer (2024 and newer).
+
+### 3. Add the module in TizenBrew
+
+1. Start TizenBrew on the TV.
+2. Select **Add module**.
+3. Type `gh/YOUR-GITHUB-USER/tv-app`. If your TizenBrew version asks only for the repository, type `YOUR-GITHUB-USER/tv-app`.
+4. Select **TV Browser** in the module list. The home screen opens.
+
+## Change the module
+
+1. Change the files and push them to GitHub.
+2. jsDelivr keeps old files for up to 12 hours. To load the new script at once, open this address in a browser:
+
+```
+https://purge.jsdelivr.net/gh/YOUR-GITHUB-USER/tv-app@main/dist/userScript.js
+```
+
+3. Restart the module on the TV.
+
+Changes to the home screen (`docs/`) are live after GitHub Pages has published them (approximately 1 minute).
+
+## Test on a computer
+
+The test site has a video, links, a text field and a cross-origin frame (other port) with a second video and an HLS request.
+
+```bash
+python3 -m http.server 8080
+```
+
+```bash
+python3 -m http.server 8081
+```
+
+Run each command in its own terminal, in the project folder. Then open <http://localhost:8080/test/index.html>.
+
+Keys on a PC: arrows, Enter, Escape (= Back), F1 (= Red), F2 (= Green), F3 (= Yellow), F4 (= Blue).
+
+Before you run `scripts/configure.sh`, the Yellow key opens the local home screen (`/docs/index.html`).
+
+## Limits
+
+- **Clicks are simulated.** Some sites accept only "real" clicks, for example to start a video with sound or to open a new window. If a click has no effect, use the video finder (Green) or full screen (Blue).
+- **Links to new windows** open in the same window.
+- **DRM.** Streams with DRM (Widevine, PlayReady) do not play in the own player. Use the site player with Blue.
+- **HLS and DASH in the own player.** Samsung TVs play HLS (`.m3u8`) and MP4 natively. DASH (`.mpd`) support depends on the TV model.
+- **Headers and cookies.** Some streams need a login cookie or a `Referer` header. They can fail in the own player. Use the site player with Blue.
+- **Not tested on a TV.** All functions were tested in a desktop browser (Chrome) with a cross-origin frame. Do the first test on the TV with a site that you know.
+
+## Version 1 (standalone app)
+
+The folder `app/` contains the first version: a normal Tizen app without TizenBrew. It shows sites in a frame, so sites that block frames do not open. To install it, use Tizen Studio with a Samsung certificate (`tizen package -t wgt -s PROFILE -- app`, then `tizen install`).
+
+## Legal note
+
+Use TV Browser only with sites and streams that have the right to show the content.

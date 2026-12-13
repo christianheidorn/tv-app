@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TV Browser test site</title>
+  <style>
+    body { font: 20px/1.5 Helvetica, Arial, sans-serif; margin: 40px; background: #fafafa; color: #222; }
+    .box { display: inline-block; vertical-align: top; margin: 0 24px 24px 0; }
+    .tall { height: 1600px; background: linear-gradient(#eee, #ccc); padding: 20px; }
+    #clicked { font-weight: bold; color: #c00; }
+    .wrap { transform: translateZ(0); }   /* a transformed parent, like many players */
+  </style>
+  <!-- In production TizenBrew injects this script. Here we include it by hand. -->
+  <script src="../dist/userScript.js"></script>
+</head>
+<body>
+  <h1>TV Browser test site</h1>
+  <p>
+    <a id="lnk" href="#section2">Same-page link</a> &middot;
+    <a id="blank" href="index.html?opened=1" target="_blank">Link with target=_blank</a> &middot;
+    <button id="btn" onclick="document.getElementById('clicked').textContent='Button clicked'">Click me</button>
+    <span id="clicked"></span>
+  </p>
+  <p><input id="field" placeholder="Text field"></p>
+
+  <div class="box wrap">
+    <p>Top-level video (transformed parent)</p>
+    <video id="v1" src="clip.mp4" width="480" height="270" controls muted></video>
+  </div>
+  <div class="box">
+    <p>Cross-origin frame (port 8081) with a video</p>
+    <iframe id="f1" width="520" height="340" style="border:1px solid #999"></iframe>
+  </div>
+
+  <div class="tall" id="section2"><h2>Section 2 (scroll test)</h2></div>
+
+  <script>
+    document.getElementById('f1').src = 'http://' + location.hostname + ':8081/test/frame.html';
+  </script>
+</body>
+</html>

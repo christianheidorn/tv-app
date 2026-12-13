@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Embedded player</title>
+  <style>
+    body { margin: 8px; font: 16px Helvetica, Arial, sans-serif; background: #223; color: #fff; }
+    .player { transform: scale(1); }
+  </style>
+  <script src="../dist/userScript.js"></script>
+</head>
+<body>
+  <div class="player">
+    <video id="v2" src="clip.mp4" width="480" height="270" muted></video>
+  </div>
+  <button id="fbtn" onclick="this.textContent='Frame button clicked'">Frame button</button>
+  <script>
+    // Simulate a JS player that loads an HLS playlist (only the request matters here).
+    var x = new XMLHttpRequest();
+    x.open('GET', 'stream.m3u8?token=abc123');
+    x.send();
+  </script>
+</body>
+</html>

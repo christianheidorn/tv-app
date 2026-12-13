@@ -1,0 +1,80 @@
+/* TV Browser portal. Sizes in vw, so the layout fits any TV viewport. */
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: #0e1117;
+  color: #e8eaf0;
+  font-family: "SamsungOne", "Tizen Sans", Helvetica, Arial, sans-serif;
+  font-size: 1.6vw;
+}
+
+main { padding: 4vw 6vw; }
+
+h1 { font-size: 3.4vw; margin: 0 0 .4vw; letter-spacing: -.05vw; }
+h2 { font-size: 2vw; margin: 2.6vw 0 1vw; }
+.hint { color: #8a93a6; font-size: 1.3vw; margin: 0; }
+
+.focusable { outline: none; transition: transform .12s, box-shadow .12s, background .12s; }
+.focusable:focus { box-shadow: 0 0 0 .3vw #4da3ff; transform: scale(1.03); }
+
+header { margin-bottom: 2vw; }
+
+.field {
+  display: flex;
+  align-items: center;
+  background: #1b2130;
+  border-radius: .8vw;
+  padding: .4vw .8vw;
+}
+.field:focus, .field:focus-within { box-shadow: 0 0 0 .3vw #4da3ff; transform: none; }
+.field input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 2vw;
+  padding: .8vw .4vw;
+  outline: none;
+}
+.field .go { color: #8a93a6; font-size: 1.4vw; padding: 0 .6vw; }
+
+.grid { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.card {
+  float: left;
+  width: 27vw;
+  margin: 0 1.4vw 1.4vw 0;
+  background: #1b2130;
+  border-radius: .8vw;
+  padding: 1.4vw 1.6vw;
+  cursor: pointer;
+}
+.card strong { display: block; font-size: 1.8vw; margin-bottom: .4vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card span { display: block; color: #8a93a6; font-size: 1.2vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card:focus { background: #24304a; }
+.grid .empty { color: #8a93a6; }
+
+.keys { border-collapse: collapse; color: #cfd5e2; font-size: 1.4vw; }
+.keys th { text-align: left; width: 14vw; padding: .25vw 1.5vw .25vw 0; }
+.keys td { padding: .25vw 0; }
+.red { color: #ff5a5a; }
+.green { color: #4cd07d; }
+.yellow { color: #ffd23f; }
+.blue { color: #4da3ff; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 5vh;
+  transform: translateX(-50%);
+  max-width: 70vw;
+  background: rgba(30, 36, 50, .96);
+  border-radius: .7vw;
+  padding: 1vw 2vw;
+  font-size: 1.4vw;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s;
+}
+#toast.show { opacity: 1; }

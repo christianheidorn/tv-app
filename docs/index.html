@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Tells the injected TV Browser script that this is the portal -->
+  <meta name="tvb-portal" content="1">
+  <title>TV Browser</title>
+  <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>TV Browser</h1>
+      <p class="hint">Arrows: move &middot; OK: select &middot; Red: delete bookmark</p>
+    </header>
+
+    <div id="url-box" class="focusable field" tabindex="0">
+      <input id="url" type="url" tabindex="-1" autocomplete="off" spellcheck="false"
+             placeholder="Press OK, then type a web address">
+      <span class="go">OK &#9654;</span>
+    </div>
+
+    <h2>Bookmarks</h2>
+    <ul id="bookmarks" class="grid"></ul>
+
+    <h2>Keys on a site</h2>
+    <table class="keys">
+      <tr><th>Arrows / OK</th><td>Move the cursor / click</td></tr>
+      <tr><th>Back</th><td>Previous page</td></tr>
+      <tr><th class="red">Red</th><td>Menu (bookmark, reload, cursor on/off)</td></tr>
+      <tr><th class="green">Green</th><td>Find the videos on the page</td></tr>
+      <tr><th class="yellow">Yellow</th><td>Back to this home screen</td></tr>
+      <tr><th class="blue">Blue</th><td>Main video full screen</td></tr>
+    </table>
+  </main>
+
+  <div id="toast" role="status"></div>
+  <script src="portal.js"></script>
+</body>
+</html>
