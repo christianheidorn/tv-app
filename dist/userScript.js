@@ -45,9 +45,30 @@
     try { win.postMessage(msg, '*'); } catch (e) { /* frame is gone */ }
   }
 
-  function mk(tag, cls, text) {
+  /*
+   * Styles are set only through CSSOM (element.style.setProperty). A strict site
+   * CSP (style-src without 'unsafe-inline') blocks <style> elements and style
+   * attributes, but it does not block CSSOM. All values are !important, so that
+   * site CSS cannot change our elements.
+   */
+  function css(el, props) {
+    for (var k in props) {
+      if (props.hasOwnProperty(k)) {
+        try { el.style.setProperty(k, String(props[k]), 'important'); } catch (e) { /* old engine */ }
+      }
+    }
+    return el;
+  }
+
+  // Every element we make starts from 'all: initial', so site CSS has no effect.
+  var BASE = {
+    all: 'initial', display: 'block', 'box-sizing': 'border-box', color: 'inherit',
+    'font-family': 'inherit', 'font-size': 'inherit', 'font-weight': 'inherit', 'line-height': 'inherit'
+  };
+
+  function mk(tag, style, text) {
     var el = document.createElement(tag);
-    if (cls) el.className = cls;
+    if (style) { css(el, BASE); css(el, style); }
     if (text !== undefined && text !== null) el.textContent = text;
     return el;
   }
@@ -110,54 +131,82 @@
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
   }
 
-  var CSS = [
-    '.tvb-cursor{position:fixed!important;left:0;top:0;z-index:' + Z + '!important;width:1.7vw;height:1.7vw;',
-    'margin:-.85vw 0 0 -.85vw;border-radius:50%;background:rgba(77,163,255,.45);border:.2vw solid #fff;',
-    'box-shadow:0 0 .5vw rgba(0,0,0,.9);pointer-events:none!important;transition:transform .1s;box-sizing:border-box}',
-    '.tvb-cursor.tvb-click{transform:scale(.6)}',
-    '.tvb-cursor.tvb-hidden{display:none!important}',
-    '.tvb-fs{all:initial;position:fixed!important;top:0!important;left:0!important;width:100vw!important;',
-    'height:100vh!important;z-index:' + Z + '!important;background:#000!important;margin:0!important;',
-    'padding:0!important;transform:none!important;display:block!important;overflow:hidden!important}',
-    '.tvb-osd{position:absolute;left:0;right:0;bottom:0;padding:4vw 5vw 3vw;',
-    'background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff;',
-    'font:1.5vw/1.4 Helvetica,Arial,sans-serif;opacity:0;transition:opacity .3s;pointer-events:none}',
-    '.tvb-osd.tvb-show{opacity:1}',
-    '.tvb-osd-title{font-size:1.8vw;margin-bottom:1.2vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.tvb-bar{height:.5vw;background:rgba(255,255,255,.25);border-radius:.25vw;overflow:hidden}',
-    '.tvb-fill{height:100%;width:0;background:#4da3ff}',
-    '.tvb-row{display:flex;justify-content:space-between;margin-top:1vw;color:#cfd5e2}',
-    '.tvb-msg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:60vw;text-align:center;',
-    'color:#fff;font:1.8vw/1.4 Helvetica,Arial,sans-serif;text-shadow:0 .1vw .4vw #000}',
-    '.tvb-panel{all:initial;position:fixed!important;top:0;right:0;width:36vw;height:100vh;z-index:' + Z + '!important;',
-    'background:rgba(14,17,23,.97);color:#e8eaf0;font:1.4vw/1.4 Helvetica,Arial,sans-serif;',
-    'padding:3vw 2.5vw;box-sizing:border-box;display:block;box-shadow:-.5vw 0 2vw rgba(0,0,0,.6)}',
-    '.tvb-panel h2{all:initial;display:block;color:#fff;font:bold 2vw/1.3 Helvetica,Arial,sans-serif;margin:0 0 1.5vw}',
-    '.tvb-list{max-height:72vh;overflow:hidden}',
-    '.tvb-item{padding:1vw 1.2vw;border-radius:.6vw;margin-bottom:.5vw;background:#1b2130;white-space:nowrap;',
-    'overflow:hidden;text-overflow:ellipsis}',
-    '.tvb-item.tvb-sel{background:#3b6fd9;color:#fff}',
-    '.tvb-item.tvb-off{background:transparent;color:#8a93a6;white-space:normal}',
-    '.tvb-hint{color:#8a93a6;font-size:1.1vw;margin-top:1.5vw;display:block}',
-    '.tvb-toast{all:initial;position:fixed!important;left:50%;bottom:5vh;transform:translateX(-50%);z-index:' + Z + '!important;',
-    'max-width:70vw;background:rgba(30,36,50,.96);color:#fff;font:1.4vw/1.4 Helvetica,Arial,sans-serif;',
-    'padding:1vw 2vw;border-radius:.7vw;opacity:0;transition:opacity .25s;pointer-events:none}',
-    '.tvb-toast.tvb-show{opacity:1}'
-  ].join('');
+  var FONT = 'Helvetica, Arial, sans-serif';
 
-  function addStyle() {
-    if (document.getElementById('tvb-style')) return;
-    var s = mk('style');
-    s.id = 'tvb-style';
-    s.textContent = CSS;
-    (document.head || document.documentElement).appendChild(s);
-  }
+  var S = {
+    cursor: {
+      position: 'fixed', left: '0', top: '0', 'z-index': Z, width: '1.7vw', height: '1.7vw',
+      margin: '-.85vw 0 0 -.85vw', 'border-radius': '50%', background: 'rgba(77,163,255,.45)',
+      border: '.2vw solid #fff', 'box-shadow': '0 0 .5vw rgba(0,0,0,.9)', 'pointer-events': 'none',
+      transition: 'transform .1s'
+    },
+    fsBox: {
+      position: 'fixed', top: '0', left: '0', width: '100vw', height: '100vh', 'z-index': Z,
+      background: '#000', overflow: 'hidden', color: '#fff',
+      'font-family': FONT, 'font-size': '1.5vw', 'line-height': '1.4'
+    },
+    osd: {
+      position: 'absolute', left: '0', right: '0', bottom: '0', padding: '4vw 5vw 3vw',
+      background: 'linear-gradient(transparent, rgba(0,0,0,.85))', opacity: '0',
+      transition: 'opacity .3s', 'pointer-events': 'none'
+    },
+    osdTitle: {
+      'font-size': '1.8vw', 'margin-bottom': '1.2vw', 'white-space': 'nowrap',
+      overflow: 'hidden', 'text-overflow': 'ellipsis'
+    },
+    bar: { height: '.5vw', background: 'rgba(255,255,255,.25)', 'border-radius': '.25vw', overflow: 'hidden' },
+    fill: { height: '100%', width: '0', background: '#4da3ff' },
+    row: { display: 'flex', 'justify-content': 'space-between', 'margin-top': '1vw', color: '#cfd5e2' },
+    inline: { display: 'inline' },
+    msg: {
+      position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)',
+      'max-width': '60vw', 'text-align': 'center', 'font-size': '1.8vw', 'text-shadow': '0 .1vw .4vw #000'
+    },
+    panel: {
+      position: 'fixed', top: '0', right: '0', width: '36vw', height: '100vh', 'z-index': Z,
+      background: 'rgba(14,17,23,.97)', color: '#e8eaf0', 'font-family': FONT, 'font-size': '1.4vw',
+      'line-height': '1.4', padding: '3vw 2.5vw', 'box-shadow': '-.5vw 0 2vw rgba(0,0,0,.6)'
+    },
+    panelTitle: { color: '#fff', 'font-size': '2vw', 'font-weight': 'bold', 'line-height': '1.3', margin: '0 0 1.5vw' },
+    list: { 'max-height': '72vh', overflow: 'hidden' },
+    item: {
+      padding: '1vw 1.2vw', 'border-radius': '.6vw', 'margin-bottom': '.5vw', background: '#1b2130',
+      'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis'
+    },
+    itemSel: { background: '#3b6fd9', color: '#fff' },
+    itemOff: { background: 'transparent', color: '#8a93a6', 'white-space': 'normal' },
+    hint: { color: '#8a93a6', 'font-size': '1.1vw', 'margin-top': '1.5vw' },
+    toast: {
+      position: 'fixed', left: '50%', bottom: '5vh', transform: 'translateX(-50%)', 'z-index': Z,
+      'max-width': '70vw', background: 'rgba(30,36,50,.96)', color: '#fff', 'font-family': FONT,
+      'font-size': '1.4vw', 'line-height': '1.4', padding: '1vw 2vw', 'border-radius': '.7vw',
+      opacity: '0', transition: 'opacity .25s', 'pointer-events': 'none'
+    },
+    // Site elements in full screen: no 'all: initial', only the layout changes.
+    fsVideo: {
+      position: 'absolute', top: '0', left: '0', width: '100%', height: '100%', 'max-width': 'none',
+      'max-height': 'none', 'min-width': '0', 'min-height': '0', margin: '0', transform: 'none',
+      'object-fit': 'contain', background: '#000', display: 'block', visibility: 'visible', opacity: '1'
+    },
+    fsFrame: {
+      position: 'fixed', top: '0', left: '0', width: '100vw', height: '100vh', 'max-width': 'none',
+      'max-height': 'none', margin: '0', border: '0', transform: 'none', 'z-index': Z, background: '#000',
+      display: 'block', visibility: 'visible', opacity: '1'
+    }
+  };
 
   var savedOverflow = null;
   function lockScroll(on) {
     var de = document.documentElement;
-    if (on && savedOverflow === null) { savedOverflow = de.style.overflow; de.style.overflow = 'hidden'; }
-    if (!on && savedOverflow !== null) { de.style.overflow = savedOverflow; savedOverflow = null; }
+    if (on && savedOverflow === null) {
+      savedOverflow = { v: de.style.getPropertyValue('overflow'), p: de.style.getPropertyPriority('overflow') };
+      de.style.setProperty('overflow', 'hidden', 'important');
+    }
+    if (!on && savedOverflow !== null) {
+      if (savedOverflow.v) de.style.setProperty('overflow', savedOverflow.v, savedOverflow.p);
+      else de.style.removeProperty('overflow');
+      savedOverflow = null;
+    }
   }
 
   /* =====================================================================
@@ -255,14 +304,13 @@
 
   function enterFs(v) {
     if (fs) exitFs();
-    addStyle();
-    var box = mk('div', 'tvb-fs');
-    var osd = mk('div', 'tvb-osd');
-    var title = mk('div', 'tvb-osd-title', document.title || location.hostname);
-    var bar = mk('div', 'tvb-bar'), fill = mk('div', 'tvb-fill');
-    var row = mk('div', 'tvb-row'), time = mk('span', null, '');
-    var hint = mk('span', null, 'OK: play/pause · ◀ ▶: 10 s · ▲ ▼: 1 min · Back: close');
-    var msg = mk('div', 'tvb-msg', '');
+    var box = mk('div', S.fsBox);
+    var osd = mk('div', S.osd);
+    var title = mk('div', S.osdTitle, document.title || location.hostname);
+    var bar = mk('div', S.bar), fill = mk('div', S.fill);
+    var row = mk('div', S.row), time = mk('span', S.inline, '');
+    var hint = mk('span', S.inline, 'OK: play/pause · ◀ ▶: 10 s · ▲ ▼: 1 min · Back: close');
+    var msg = mk('div', S.msg, '');
     bar.appendChild(fill);
     row.appendChild(time);
     row.appendChild(hint);
@@ -277,15 +325,12 @@
       v.parentNode.insertBefore(ph, v);
     }
     document.documentElement.appendChild(box);
-    var saved = { style: v.getAttribute('style'), controls: v.controls };
+    var saved = { css: v.style.cssText, controls: v.controls };
     box.appendChild(v);
     box.appendChild(msg);
     box.appendChild(osd);
     v.controls = false;
-    v.setAttribute('style', 'position:absolute!important;top:0!important;left:0!important;width:100%!important;' +
-      'height:100%!important;max-width:none!important;max-height:none!important;min-width:0!important;' +
-      'min-height:0!important;margin:0!important;transform:none!important;object-fit:contain!important;' +
-      'background:#000!important;display:block!important;visibility:visible!important;opacity:1!important');
+    css(v, S.fsVideo);
     lockScroll(true);
 
     var h = {
@@ -323,7 +368,7 @@
       v.removeAttribute('src');
       try { v.load(); } catch (e) { /* ignore */ }
     } else {
-      if (fs.saved.style === null) v.removeAttribute('style'); else v.setAttribute('style', fs.saved.style);
+      v.style.cssText = fs.saved.css;
       v.controls = fs.saved.controls;
       if (fs.ph && fs.ph.parentNode) { fs.ph.parentNode.insertBefore(v, fs.ph); fs.ph.parentNode.removeChild(fs.ph); }
     }
@@ -336,24 +381,21 @@
     if (!fs) return;
     var v = fs.v, d = v.duration;
     fs.time.textContent = fmt(v.currentTime) + ' / ' + fmt(d);
-    fs.fill.style.width = isFinite(d) && d > 0 ? (v.currentTime / d * 100) + '%' : (d === Infinity ? '100%' : '0');
+    css(fs.fill, { width: isFinite(d) && d > 0 ? (v.currentTime / d * 100) + '%' : (d === Infinity ? '100%' : '0') });
   }
 
   function showOsd() {
     if (!fs) return;
-    fs.osd.className = 'tvb-osd tvb-show';
+    css(fs.osd, { opacity: '1' });
     clearTimeout(fs.timer);
-    fs.timer = setTimeout(function () { if (fs && !fs.v.paused) fs.osd.className = 'tvb-osd'; }, 4000);
+    fs.timer = setTimeout(function () { if (fs && !fs.v.paused) css(fs.osd, { opacity: '0' }); }, 4000);
   }
 
   // Make a frame element cover the screen, so that its full-screen video is visible.
   function frameFull(f, on) {
     if (on) {
-      if (f.__tvbStyle === undefined) f.__tvbStyle = f.getAttribute('style');
-      f.setAttribute('style', 'position:fixed!important;top:0!important;left:0!important;width:100vw!important;' +
-        'height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;' +
-        'border:0!important;transform:none!important;z-index:' + Z + '!important;background:#000!important;' +
-        'display:block!important;visibility:visible!important;opacity:1!important');
+      if (f.__tvbCss === undefined) f.__tvbCss = f.style.cssText;
+      css(f, S.fsFrame);
       lockScroll(true);
       // A transformed parent can keep the frame small. Then use real full screen.
       var r = f.getBoundingClientRect();
@@ -362,9 +404,8 @@
         if (rf) { try { rf.call(f); } catch (e) { /* no user gesture */ } }
       }
     } else {
-      if (f.__tvbStyle === null) f.removeAttribute('style');
-      else if (f.__tvbStyle !== undefined) f.setAttribute('style', f.__tvbStyle);
-      f.__tvbStyle = undefined;
+      if (f.__tvbCss !== undefined) f.style.cssText = f.__tvbCss;
+      f.__tvbCss = undefined;
       lockScroll(false);
       var fe = document.fullscreenElement || document.webkitFullscreenElement;
       if (fe === f) {
@@ -603,16 +644,16 @@
   var isPortal = false;
 
   function toast(text, ms) {
-    if (!toastEl) { toastEl = mk('div', 'tvb-toast'); document.documentElement.appendChild(toastEl); }
+    if (!toastEl) { toastEl = mk('div', S.toast); document.documentElement.appendChild(toastEl); }
     toastEl.textContent = text;
-    toastEl.className = 'tvb-toast tvb-show';
+    css(toastEl, { opacity: '1' });
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.className = 'tvb-toast'; }, ms || 3000);
+    toastTimer = setTimeout(function () { css(toastEl, { opacity: '0' }); }, ms || 3000);
   }
 
   function setMode(mode) {
     st.mode = mode;
-    if (cursorEl) cursorEl.className = 'tvb-cursor' + (mode === 'fs' || !st.cursor ? ' tvb-hidden' : '');
+    if (cursorEl) css(cursorEl, { display: mode === 'fs' || !st.cursor ? 'none' : 'block', transform: 'none' });
     broadcast({ type: 'state', st: { mode: st.mode, cursor: st.cursor } });
   }
 
@@ -620,8 +661,7 @@
 
   function placeCursor() {
     if (!cursorEl) return;
-    cursorEl.style.left = cx + 'px';
-    cursorEl.style.top = cy + 'px';
+    css(cursorEl, { left: cx + 'px', top: cy + 'px' });
   }
 
   function moveCursor(dx, dy, rep) {
@@ -645,7 +685,7 @@
 
   function clickCursor() {
     if (cursorEl) {
-      cursorEl.className = 'tvb-cursor tvb-click';
+      css(cursorEl, { transform: 'scale(.6)' });
       setTimeout(function () { setMode(st.mode); }, 150);
     }
     clickAt(cx, cy);
@@ -683,12 +723,11 @@
 
   function openPanel(mode, title, list, hint) {
     closePanel(true);
-    addStyle();
-    panel = mk('div', 'tvb-panel');
-    panel.appendChild(mk('h2', null, title));
-    listEl = mk('div', 'tvb-list');
+    panel = mk('div', S.panel);
+    panel.appendChild(mk('div', S.panelTitle, title));
+    listEl = mk('div', S.list);
     panel.appendChild(listEl);
-    panel.appendChild(mk('span', 'tvb-hint', hint));
+    panel.appendChild(mk('div', S.hint, hint));
     document.documentElement.appendChild(panel);
     items = list;
     sel = 0;
@@ -702,7 +741,9 @@
     listEl.innerHTML = '';
     var selEl = null;
     for (var i = 0; i < items.length; i++) {
-      var it = mk('div', 'tvb-item' + (items[i].off ? ' tvb-off' : '') + (i === sel ? ' tvb-sel' : ''), items[i].label);
+      var it = mk('div', S.item, items[i].label);
+      if (items[i].off) css(it, S.itemOff);
+      if (i === sel) css(it, S.itemSel);
       listEl.appendChild(it);
       if (i === sel) selEl = it;
     }
@@ -908,9 +949,8 @@
       window.removeEventListener('keypress', onKeyUpPress, true);
       return;
     }
-    addStyle();
     try { st.cursor = localStorage.getItem('tvb.cursor') !== '0'; } catch (e) { st.cursor = true; }
-    cursorEl = mk('div', 'tvb-cursor');
+    cursorEl = mk('div', S.cursor);
     document.documentElement.appendChild(cursorEl);
     cx = Math.round(window.innerWidth / 2);
     cy = Math.round(window.innerHeight / 2);

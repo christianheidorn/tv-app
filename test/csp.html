@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Strict CSP: no inline styles, no inline scripts -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self'; script-src 'self'; frame-src http://localhost:8081; media-src 'self'">
+  <title>TV Browser CSP test</title>
+  <!-- Hostile site CSS: tries to change all div and span elements -->
+  <link rel="stylesheet" href="csp.css">
+  <script src="../dist/userScript.js"></script>
+</head>
+<body>
+  <h1>Strict CSP test page</h1>
+  <!-- This inline style must be blocked: it proves that the CSP is active -->
+  <p id="csp-proof" style="color: rgb(255, 0, 0)">If this text is black, the CSP blocks inline styles.</p>
+  <video id="v1" src="clip.mp4" width="480" height="270" controls muted></video>
+  <iframe id="f1" src="http://localhost:8081/test/frame.html" width="520" height="340"></iframe>
+</body>
+</html>

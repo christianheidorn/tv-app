@@ -1,0 +1,3 @@
+/* Hostile site rules: our elements must not change because of them */
+body { font: 18px Helvetica, Arial, sans-serif; margin: 40px; }
+div, span { background: yellow !important; font-size: 40px !important; color: green !important; padding: 0 !important; }

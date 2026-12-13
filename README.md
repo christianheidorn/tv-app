@@ -128,6 +128,8 @@ python3 -m http.server 8081
 
 Run each command in its own terminal, in the project folder. Then open <http://localhost:8080/test/index.html>.
 
+<http://localhost:8080/test/csp.html> is the same test with a strict Content Security Policy (`style-src 'self'`) and hostile site CSS. The script sets all its styles through JavaScript (CSSOM), so the CSP does not block them, and the site CSS does not change them.
+
 Keys on a PC: arrows, Enter, Escape (= Back), F1 (= Red), F2 (= Green), F3 (= Yellow), F4 (= Blue).
 
 Before you run `scripts/configure.sh`, the Yellow key opens the local home screen (`/docs/index.html`).
