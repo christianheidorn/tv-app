@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.1.0';
+  var VERSION = '2.2.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -36,6 +36,27 @@
 
   // Shared state. In frames this is a copy that the top page sends.
   var st = { mode: 'none', cursor: true };   // mode: none | menu | videos | fs
+
+  /*
+   * "This device has a mouse." A TV remote has no mouse, so the TV reports
+   * hover: none. Many sites put their hover effects (menus, flip cards) in
+   * @media (hover: hover) blocks, or ask matchMedia. The remote cursor works
+   * like a mouse, so we change these conditions to "mouse present".
+   */
+  var MQ_YES_RE = /\(\s*(any-)?(hover|pointer)\s*(:\s*(hover|fine)\s*)?\)/gi;
+  var MQ_NO_RE = /\(\s*(any-)?(hover\s*:\s*none|pointer\s*:\s*(none|coarse))\s*\)/gi;
+  function unlockMq(q) {
+    return String(q).replace(MQ_NO_RE, '(max-width: 0px)').replace(MQ_YES_RE, '(min-width: 0px)');
+  }
+  var DEVICE_HOVER = null;   // what the device itself reports (for the Hover check)
+  (function () {
+    var orig = window.matchMedia;
+    if (typeof orig !== 'function') return;
+    try { DEVICE_HOVER = orig.call(window, '(hover: hover)').matches; } catch (e) { /* old engine */ }
+    try {
+      window.matchMedia = function (q) { return orig.call(window, unlockMq(q)); };
+    } catch (e) { /* read-only */ }
+  })();
 
   /* =====================================================================
    * Helpers
@@ -489,7 +510,7 @@
   var hoverExtra = null;    // sheet that holds copies of cross-origin rules
   var fetchedCss = {};      // href -> true (requested)
   // Numbers for the "Hover check" screen (menu).
-  var hovStat = { sheets: 0, readable: 0, cross: 0, crossOk: 0, crossFail: 0,
+  var hovStat = { sheets: 0, readable: 0, cross: 0, crossOk: 0, crossFail: 0, unlocked: 0,
     rules: 0, copies: 0, failed: 0, failSel: '', moves: 0, last: '', err: '' };
 
   function hasPseudo(sel) { PSEUDO_RE.lastIndex = 0; return PSEUDO_RE.test(sel); }
@@ -530,7 +551,15 @@
     });
   }
 
-  // Adds copies inside one rule list. Returns false if the list cannot be changed.
+  // Changes a hover-only media condition (see unlockMq) in place. CSSOM, so CSP allows it.
+  function unlockMedia(ml) {
+    if (!ml) return;
+    var t = ml.mediaText, u = unlockMq(t);
+    if (u === t) return;
+    try { ml.mediaText = u; hovStat.unlocked++; } catch (e) { /* ignore */ }
+  }
+
+  // Adds copies inside one rule list.
   function patchRules(owner, list) {
     for (var i = 0; i < list.length; i++) {
       var r = list[i];
@@ -541,6 +570,7 @@
         continue;
       }
       if (r.cssRules && r.type !== 1) {             // @media, @supports, ...
+        if (r.media) unlockMedia(r.media);
         try { patchRules(r, r.cssRules); } catch (e) { /* ignore */ }
         continue;
       }
@@ -621,21 +651,30 @@
   }
 
   // Copies of :hover rules from CSS text (a cross-origin sheet loaded with XHR).
+  // Rules in a hover-only block (now unlocked) are all copied, the others only with :hover.
   function hoverRulesFromText(text, base, media) {
     var out = [];
-    (function walk(src, wrap) {
+    var top = media && media !== 'all' ? '@media ' + media : '';
+    var topU = top ? unlockMq(top) : '';
+    (function walk(src, wrap, gated) {
       var blocks = cssBlocks(src);
       for (var i = 0; i < blocks.length; i++) {
         var b = blocks[i];
-        if (/^@(media|supports)/i.test(b.pre)) { walk(b.body, wrap.concat([b.pre])); continue; }
-        if (b.pre.charAt(0) === '@' || !hasPseudo(b.pre)) continue;
-        var sel = mapSelector(b.pre);
+        if (/^@(media|supports)/i.test(b.pre)) {
+          var u = unlockMq(b.pre);
+          walk(b.body, wrap.concat([u]), gated || u !== b.pre);
+          continue;
+        }
+        if (b.pre.charAt(0) === '@') continue;
+        var sel = hasPseudo(b.pre) ? (gated ? b.pre.replace(PSEUDO_RE, function (m, p) {
+          return p === 'hover' ? '[' + HOV + ']' : '[' + ACT + ']';
+        }) : mapSelector(b.pre)) : (gated ? b.pre : '');
         if (!sel) continue;
         var txt = sel + '{' + absUrls(b.body, base) + '}';
         for (var w = wrap.length - 1; w >= 0; w--) txt = wrap[w] + '{' + txt + '}';
         out.push(txt);
       }
-    })(text.replace(/\/\*[\s\S]*?\*\//g, ''), media && media !== 'all' ? ['@media ' + media] : []);
+    })(text.replace(/\/\*[\s\S]*?\*\//g, ''), topU ? [topU] : [], topU !== top);
     return out;
   }
 
@@ -676,6 +715,7 @@
     for (var i = 0; i < sheets.length; i++) {
       var sh = sheets[i], list;
       if (sh.ownerNode && sh.ownerNode.__tvbOwn) continue;
+      unlockMedia(sh.media);                       // <link media="(hover: hover)">
       try { list = sh.cssRules; } catch (e) { list = null; }
       if (!list) { cross++; fetchCrossOrigin(sh); continue; }
       readable++;
@@ -1110,6 +1150,8 @@
     openPanel('menu', 'Hover check · version ' + VERSION, [
       line('Browser engine: ' + (eng ? 'Chrome ' + eng : ua.slice(0, 60))),
       line('Pointer events: ' + (typeof window.PointerEvent === 'function' ? 'yes' : 'no (mouse events only)')),
+      line('Device reports a mouse: ' + (DEVICE_HOVER === null ? 'unknown' : DEVICE_HOVER ? 'yes' : 'no') +
+        ' · hover-only blocks turned on: ' + h.unlocked),
       line('Style sheets: ' + h.sheets + ' · readable: ' + h.readable + ' · other server: ' + h.cross),
       line('Other-server sheets loaded: ' + h.crossOk + ' · blocked: ' + h.crossFail),
       line('Hover rules found: ' + h.rules + ' · copies added: ' + h.copies + ' · failed: ' + h.failed),

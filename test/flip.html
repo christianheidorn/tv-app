@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' http://localhost:8082; style-src 'self' http://localhost:8082; script-src 'self'">
+  <title>TV Browser flip-card test</title>
+  <!-- Flip effects only for devices with a mouse, as many sites do -->
+  <link rel="stylesheet" href="flip.css">
+  <!-- Same pattern in a cross-origin sheet with CORS (port 8082) -->
+  <link rel="stylesheet" href="http://localhost:8082/test/flip-cors.css">
+  <script src="../dist/userScript.js"></script>
+  <script src="flip.js"></script>
+</head>
+<body>
+  <h1>Flip-card test (hover only with a mouse)</h1>
+  <div class="row">
+    <div class="card" id="css-card"><div class="flip">
+      <div class="face front">CSS front</div><div class="face back">CSS back</div>
+    </div></div>
+    <div class="card cors" id="cors-card"><div class="flip">
+      <div class="face front">CORS front</div><div class="face back">CORS back</div>
+    </div></div>
+    <div class="card" id="js-card"><div class="flip">
+      <div class="face front">JS front</div><div class="face back">JS back</div>
+    </div></div>
+  </div>
+  <p id="mode"></p>
+</body>
+</html>
