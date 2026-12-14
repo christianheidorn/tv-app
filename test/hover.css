@@ -1,0 +1,9 @@
+body { font: 20px Helvetica, Arial, sans-serif; margin: 40px; }
+.menu { position: relative; display: inline-block; background: #ddd; padding: 10px 20px; }
+.menu .sub { display: none; position: absolute; left: 0; top: 100%; margin: 0; padding: 10px 20px; background: #eee; list-style: none; }
+.menu:hover .sub { display: block; }
+.box { display: inline-block; width: 300px; height: 80px; margin: 40px 20px 0 0; background: #ccc; vertical-align: top; }
+.hidden { display: none; }
+.hbtn { font-size: 20px; background: rgb(200, 200, 200); }
+@media screen { .hbtn:hover { background: rgb(0, 128, 0); } }
+.hbtn:active { outline: 4px solid rgb(255, 0, 0); }

@@ -445,26 +445,305 @@
    * Pointer simulation (all contexts)
    * ===================================================================== */
 
-  function fireMouse(el, type, x, y) {
+  // Real browsers send enter/leave events without bubbling, all others bubble.
+  function noBubble(type) { return /(enter|leave)$/.test(type); }
+
+  function fireMouse(el, type, x, y, related) {
     if (!el) return;
-    var ev;
+    var ev, b = !noBubble(type);
     try {
-      ev = new MouseEvent(type, { bubbles: true, cancelable: true, view: window,
-        clientX: x, clientY: y, button: 0, buttons: type === 'mousedown' ? 1 : 0 });
+      ev = new MouseEvent(type, { bubbles: b, cancelable: b, view: window, detail: /click|down|up/.test(type) ? 1 : 0,
+        clientX: x, clientY: y, screenX: x, screenY: y, button: 0,
+        buttons: type === 'mousedown' ? 1 : 0, relatedTarget: related || null });
     } catch (e) {
       ev = document.createEvent('MouseEvents');
-      ev.initMouseEvent(type, true, true, window, 1, x, y, x, y, false, false, false, false, 0, null);
+      ev.initMouseEvent(type, b, b, window, 1, x, y, x, y, false, false, false, false, 0, related || null);
     }
     el.dispatchEvent(ev);
   }
 
-  function firePointer(el, type, x, y) {
+  function firePointer(el, type, x, y, related) {
     if (!el || typeof window.PointerEvent !== 'function') return;
+    var b = !noBubble(type);
     try {
-      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, view: window,
-        clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', isPrimary: true,
-        button: 0, buttons: type === 'pointerdown' ? 1 : 0 }));
+      el.dispatchEvent(new PointerEvent(type, { bubbles: b, cancelable: b, view: window,
+        clientX: x, clientY: y, screenX: x, screenY: y, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+        width: 1, height: 1, button: type === 'pointermove' ? -1 : 0,
+        buttons: type === 'pointerdown' ? 1 : 0, relatedTarget: related || null }));
     } catch (e) { /* ignore */ }
+  }
+
+  /* ----- CSS :hover emulation -----
+   * Scripts cannot turn on the CSS :hover state. For each site rule with :hover
+   * (or :active) we add a copy that uses an attribute instead, and we set that
+   * attribute on the element below the cursor and on its ancestors.
+   * The copy goes into the same sheet, directly after the original rule, so the
+   * cascade order and the @media conditions stay the same. CSP does not block
+   * CSSOM changes (insertRule). Cross-origin sheets cannot be read; we load
+   * them again with XHR when the server allows CORS.
+   */
+  var HOV = 'data-tvb-hover', ACT = 'data-tvb-active';
+  var PSEUDO_RE = /:(hover|active)(?![\w-])/g;
+  var hoverSheets = [];     // sheets already done: { sheet, n }
+  var hoverExtra = null;    // sheet that holds copies of cross-origin rules
+  var fetchedCss = {};      // href -> true (requested)
+
+  function hasPseudo(sel) { PSEUDO_RE.lastIndex = 0; return PSEUDO_RE.test(sel); }
+
+  // Splits a selector list at top-level commas (not inside brackets or strings).
+  function splitList(sel) {
+    var out = [], depth = 0, q = '', start = 0;
+    for (var i = 0; i < sel.length; i++) {
+      var c = sel.charAt(i);
+      if (q) { if (c === '\\') i++; else if (c === q) q = ''; continue; }
+      if (c === '"' || c === "'") q = c;
+      else if (c === '(' || c === '[') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if (c === ',' && depth === 0) { out.push(sel.slice(start, i)); start = i + 1; }
+    }
+    out.push(sel.slice(start));
+    return out;
+  }
+
+  // Only the parts of a list that have :hover/:active, with the pseudo-class replaced.
+  // Returns '' when no part has one.
+  function mapSelector(sel) {
+    var parts = splitList(sel), out = [];
+    for (var i = 0; i < parts.length; i++) {
+      if (!hasPseudo(parts[i])) continue;
+      out.push(parts[i].replace(PSEUDO_RE, function (m, p) {
+        return p === 'hover' ? '[' + HOV + ']' : '[' + ACT + ']';
+      }).replace(/^\s+|\s+$/g, ''));
+    }
+    return out.join(', ');
+  }
+
+  function absUrls(text, base) {
+    if (!base) return text;
+    return text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, function (m, q, u) {
+      if (/^(data:|https?:|\/\/|#|blob:)/i.test(u)) return m;
+      try { return 'url("' + new URL(u, base).href + '")'; } catch (e) { return m; }
+    });
+  }
+
+  // Adds copies inside one rule list. Returns false if the list cannot be changed.
+  function patchRules(owner, list) {
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (r.type === 3 && r.styleSheet) {           // @import
+        var imp = r.styleSheet, il;
+        try { il = imp.cssRules; } catch (e) { il = null; }
+        if (il) patchRules(imp, il); else fetchCrossOrigin(imp);
+        continue;
+      }
+      if (r.cssRules && r.type !== 1) {             // @media, @supports, ...
+        try { patchRules(r, r.cssRules); } catch (e) { /* ignore */ }
+        continue;
+      }
+      if (r.type !== 1 || !r.selectorText || r.selectorText.indexOf(':') < 0) continue;
+      if (r.selectorText.indexOf(HOV) >= 0 || r.selectorText.indexOf(ACT) >= 0) continue;
+      if (!hasPseudo(r.selectorText)) continue;
+      var sel = mapSelector(r.selectorText);
+      if (!sel) continue;
+      var next = list[i + 1];
+      if (next && next.selectorText === sel) { i++; continue; }   // copy exists
+      try {
+        owner.insertRule(sel + '{' + r.style.cssText + '}', i + 1);
+        i++;
+      } catch (e) { /* selector not supported in this engine */ }
+    }
+  }
+
+  function inDocument(sheet) {
+    return Array.prototype.indexOf.call(document.styleSheets, sheet) >= 0;
+  }
+
+  // A sheet for the copies of cross-origin rules.
+  function extraSheet() {
+    if (hoverExtra) return hoverExtra;
+    // 1. A constructed sheet (newer engines). CSP does not block it.
+    try {
+      if (typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in document) {
+        var cs = new CSSStyleSheet();
+        document.adoptedStyleSheets = document.adoptedStyleSheets.concat([cs]);
+        hoverExtra = cs;
+        return cs;
+      }
+    } catch (e) { /* not supported */ }
+    // 2. Our own <style> element. A strict CSP blocks it: then it is not in document.styleSheets.
+    try {
+      var el = document.createElement('style');
+      el.__tvbOwn = true;
+      (document.head || document.documentElement).appendChild(el);
+      if (el.sheet && inDocument(el.sheet)) { hoverExtra = el.sheet; return hoverExtra; }
+      el.parentNode.removeChild(el);
+    } catch (e) { /* blocked */ }
+    // 3. The last sheet of the site that we can change.
+    for (var i = document.styleSheets.length - 1; i >= 0; i--) {
+      try { var sh = document.styleSheets[i]; if (sh.cssRules) { hoverExtra = sh; return sh; } } catch (e) { /* cross-origin */ }
+    }
+    return null;
+  }
+
+  // Top-level blocks of CSS text: [{ pre: 'selector or @rule', body: '...' }].
+  function cssBlocks(text) {
+    var out = [], i = 0, n = text.length, start = 0, q = '';
+    while (i < n) {
+      var c = text.charAt(i);
+      if (q) { if (c === '\\') i++; else if (c === q) q = ''; i++; continue; }
+      if (c === '"' || c === "'") { q = c; i++; continue; }
+      if (c === ';') { start = i + 1; i++; continue; }        // @import, @charset
+      if (c === '{') {
+        var depth = 1, j = i + 1, q2 = '';
+        while (j < n && depth) {
+          var d = text.charAt(j);
+          if (q2) { if (d === '\\') j++; else if (d === q2) q2 = ''; }
+          else if (d === '"' || d === "'") q2 = d;
+          else if (d === '{') depth++;
+          else if (d === '}') depth--;
+          j++;
+        }
+        out.push({ pre: text.slice(start, i).replace(/^\s+|\s+$/g, ''), body: text.slice(i + 1, j - 1) });
+        i = j;
+        start = j;
+        continue;
+      }
+      if (c === '}') start = i + 1;
+      i++;
+    }
+    return out;
+  }
+
+  // Copies of :hover rules from CSS text (a cross-origin sheet loaded with XHR).
+  function hoverRulesFromText(text, base, media) {
+    var out = [];
+    (function walk(src, wrap) {
+      var blocks = cssBlocks(src);
+      for (var i = 0; i < blocks.length; i++) {
+        var b = blocks[i];
+        if (/^@(media|supports)/i.test(b.pre)) { walk(b.body, wrap.concat([b.pre])); continue; }
+        if (b.pre.charAt(0) === '@' || !hasPseudo(b.pre)) continue;
+        var sel = mapSelector(b.pre);
+        if (!sel) continue;
+        var txt = sel + '{' + absUrls(b.body, base) + '}';
+        for (var w = wrap.length - 1; w >= 0; w--) txt = wrap[w] + '{' + txt + '}';
+        out.push(txt);
+      }
+    })(text.replace(/\/\*[\s\S]*?\*\//g, ''), media && media !== 'all' ? ['@media ' + media] : []);
+    return out;
+  }
+
+  function fetchCrossOrigin(sheet) {
+    var href = sheet.href;
+    if (!href || fetchedCss[href]) return;
+    fetchedCss[href] = true;
+    var media = sheet.media && sheet.media.mediaText;
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', href, true);
+      x.onload = function () {
+        if (x.status < 200 || x.status >= 300) return;
+        var rules = hoverRulesFromText(x.responseText, href, media);
+        if (!rules.length) return;
+        var target = extraSheet();
+        if (!target) return;
+        for (var i = 0; i < rules.length; i++) {
+          try { target.insertRule(rules[i], target.cssRules.length); } catch (e) { /* ignore */ }
+        }
+      };
+      x.send();
+    } catch (e) { /* no CORS */ }
+  }
+
+  function sheetDone(sheet) {
+    for (var i = 0; i < hoverSheets.length; i++) if (hoverSheets[i].sheet === sheet) return hoverSheets[i];
+    return null;
+  }
+
+  // Runs often, but does real work only for new sheets or sheets with new rules.
+  function patchHoverRules() {
+    var sheets = document.styleSheets;
+    for (var i = 0; i < sheets.length; i++) {
+      var sh = sheets[i], list;
+      if (sh.ownerNode && sh.ownerNode.__tvbOwn) continue;
+      try { list = sh.cssRules; } catch (e) { list = null; }
+      if (!list) { fetchCrossOrigin(sh); continue; }
+      var d = sheetDone(sh);
+      if (d && d.n === list.length) continue;
+      patchRules(sh, list);
+      if (d) d.n = list.length; else hoverSheets.push({ sheet: sh, n: list.length });
+    }
+  }
+
+  var hoverChain = [];       // hovered element and its ancestors, deepest first
+
+  function chainOf(el) {
+    var c = [];
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) c.push(n);
+    return c;
+  }
+
+  function setHover(t, x, y) {
+    var old = hoverChain[0] || null;
+    if (t === old) return;
+    var chain = t ? chainOf(t) : [];
+    var i;
+    if (old) {
+      firePointer(old, 'pointerout', x, y, t);
+      for (i = 0; i < hoverChain.length; i++) {
+        if (chain.indexOf(hoverChain[i]) < 0) firePointer(hoverChain[i], 'pointerleave', x, y, t);
+      }
+      fireMouse(old, 'mouseout', x, y, t);
+      for (i = 0; i < hoverChain.length; i++) {
+        if (chain.indexOf(hoverChain[i]) < 0) {
+          fireMouse(hoverChain[i], 'mouseleave', x, y, t);
+          try { hoverChain[i].removeAttribute(HOV); } catch (e) { /* ignore */ }
+        }
+      }
+    }
+    if (t) {
+      firePointer(t, 'pointerover', x, y, old);
+      for (i = chain.length - 1; i >= 0; i--) {
+        if (hoverChain.indexOf(chain[i]) < 0) firePointer(chain[i], 'pointerenter', x, y, old);
+      }
+      fireMouse(t, 'mouseover', x, y, old);
+      for (i = chain.length - 1; i >= 0; i--) {
+        if (hoverChain.indexOf(chain[i]) < 0) {
+          fireMouse(chain[i], 'mouseenter', x, y, old);
+          try { chain[i].setAttribute(HOV, ''); } catch (e) { /* ignore */ }
+        }
+      }
+    }
+    hoverChain = chain;
+  }
+
+  var hoverFrame = null;     // frame element that has the cursor
+
+  // x < 0 means: the cursor left this document.
+  function hoverAt(x, y) {
+    var t = x < 0 ? null : document.elementFromPoint(x, y);
+    if (hoverFrame && t !== hoverFrame) {
+      post(hoverFrame.contentWindow, { type: 'hover', x: -1, y: -1 });
+      hoverFrame = null;
+    }
+    patchHoverRules();
+    setHover(t, x, y);
+    if (!t) return;
+    if (isFrameEl(t)) {
+      var p = localPoint(t, x, y);
+      hoverFrame = t;
+      post(t.contentWindow, { type: 'hover', x: p.x, y: p.y });
+      return;
+    }
+    firePointer(t, 'pointermove', x, y);
+    fireMouse(t, 'mousemove', x, y);
+  }
+
+  function setActive(t, on) {
+    var c = chainOf(t);
+    for (var i = 0; i < c.length; i++) {
+      try { if (on) c[i].setAttribute(ACT, ''); else c[i].removeAttribute(ACT); } catch (e) { /* ignore */ }
+    }
   }
 
   function focusTarget(el) {
@@ -490,6 +769,9 @@
       post(t.contentWindow, { type: 'click', x: p.x, y: p.y });
       return;
     }
+    hoverAt(x, y);            // real clicks always come after a hover
+    setActive(t, true);
+    setTimeout(function () { setActive(t, false); }, 150);
     firePointer(t, 'pointerdown', x, y);
     fireMouse(t, 'mousedown', x, y);
     var f = focusTarget(t);
@@ -504,24 +786,6 @@
     }
     fireMouse(t, 'click', x, y);
     if (oldTarget !== null) setTimeout(function () { a.target = oldTarget; }, 0);
-  }
-
-  var hoverEl = null;
-  function hoverAt(x, y) {
-    var t = document.elementFromPoint(x, y);
-    if (!t) return;
-    if (isFrameEl(t)) {
-      var p = localPoint(t, x, y);
-      post(t.contentWindow, { type: 'hover', x: p.x, y: p.y });
-      return;
-    }
-    if (t !== hoverEl) {
-      if (hoverEl) { fireMouse(hoverEl, 'mouseout', x, y); firePointer(hoverEl, 'pointerout', x, y); }
-      fireMouse(t, 'mouseover', x, y);
-      firePointer(t, 'pointerover', x, y);
-      hoverEl = t;
-    }
-    fireMouse(t, 'mousemove', x, y);
   }
 
   function scrollAt(x, y, dx, dy) {
@@ -679,6 +943,7 @@
     cx = nx; cy = ny;
     placeCursor();
     if ((sx || sy) && now - lastScrollT > 300) { lastScrollT = now; scrollAt(cx, cy, sx, sy); }
+    // After a scroll, another element is below the cursor. The hover runs 150 ms later.
     clearTimeout(hoverTimer);
     hoverTimer = setTimeout(function () { hoverAt(cx, cy); }, 150);
   }
@@ -701,7 +966,16 @@
 
   /* ----- Navigation ----- */
 
-  function goPortal() { location.href = PORTAL_URL; }
+  // The portal adds the current page to its "Recent" list (?visit=).
+  function goPortal() {
+    var sep = PORTAL_URL.indexOf('?') < 0 ? '?' : '&';
+    var url = PORTAL_URL;
+    if (/^https?:/i.test(location.href)) {
+      url += sep + 'visit=' + encodeURIComponent(location.href) +
+        '&title=' + encodeURIComponent((document.title || location.hostname).slice(0, 120));
+    }
+    location.href = url;
+  }
 
   function goBack() {
     var here = location.href;
@@ -956,6 +1230,7 @@
     cy = Math.round(window.innerHeight / 2);
     placeCursor();
     setMode('none');
+    setTimeout(patchHoverRules, 500);          // prepare the :hover copies early
     setInterval(function () { broadcast({ type: 'state', st: { mode: st.mode, cursor: st.cursor } }); }, 2000);
     window.addEventListener('resize', function () {
       cx = Math.min(cx, window.innerWidth - 10);

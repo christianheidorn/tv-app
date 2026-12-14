@@ -12,7 +12,7 @@
   <main>
     <header>
       <h1>TV Browser</h1>
-      <p class="hint">Arrows: move &middot; OK: select &middot; Red: delete bookmark</p>
+      <p class="hint">Arrows: move &middot; OK: open &middot; <span class="red">Red</span>: delete &middot; <span class="green">Green</span>: save a recent site as bookmark</p>
     </header>
 
     <div id="url-box" class="focusable field" tabindex="0">
@@ -20,6 +20,9 @@
              placeholder="Press OK, then type a web address">
       <span class="go">OK &#9654;</span>
     </div>
+
+    <h2>Recent sites</h2>
+    <ul id="recent" class="grid"></ul>
 
     <h2>Bookmarks</h2>
     <ul id="bookmarks" class="grid"></ul>

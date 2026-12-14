@@ -78,3 +78,7 @@ header { margin-bottom: 2vw; }
   transition: opacity .25s;
 }
 #toast.show { opacity: 1; }
+
+/* Recent sites: smaller cards, 4 in a row */
+.card.recent { width: 20vw; padding: 1vw 1.3vw; }
+.card.recent strong { font-size: 1.5vw; }

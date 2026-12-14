@@ -8,8 +8,10 @@ TV Browser is a **TizenBrew module**. TizenBrew is an open-source tool for Samsu
 
 | Function | Description |
 |---|---|
-| **Home screen (portal)** | Address field and bookmarks. TizenBrew opens it when you start the module. |
+| **Home screen (portal)** | Address field, recent sites and bookmarks. TizenBrew opens it when you start the module. |
+| **Recent sites** | The home screen keeps the last 12 sites that you opened. When you push Yellow on a site, that page goes to the top of the list with its title. |
 | **Remote cursor** | The arrows move a cursor. OK clicks. The page scrolls when the cursor touches an edge. Clicks also work in embedded frames from other sites. |
+| **Hover** | The cursor sends the full set of mouse and pointer events (also `mouseenter`, `mouseleave`, `pointerenter`, `pointermove`). It also emulates the CSS states `:hover` and `:active` (see "Limits"). |
 | **Video finder (Green)** | Shows all video players on the page, also the players in embedded frames. It also shows the stream addresses (`.m3u8`, `.mpd`, `.mp4`, `.webm`) that the page loads. This includes streams that a player makes with JavaScript. |
 | **Full screen (Blue)** | Puts the largest video of the page in full screen, also when the video is in an embedded frame. |
 | **Own player** | Plays a stream address from the video finder in a full-screen player. |
@@ -42,6 +44,15 @@ Some sites have their own remote-control navigation (for example YouTube TV). On
 | Left / Right, Rewind / Fast forward | 10 seconds back or forward |
 | Up / Down | 1 minute forward or back |
 | Back, Blue, Stop | Close full screen |
+
+### On the home screen
+
+| Key | Result |
+|---|---|
+| Arrows | Move the focus |
+| OK | Open the site, or edit the address field |
+| **Red** | Delete the selected recent site or bookmark |
+| **Green** | Save the selected recent site as a bookmark |
 
 ## File structure
 
@@ -130,6 +141,12 @@ Run each command in its own terminal, in the project folder. Then open <http://l
 
 <http://localhost:8080/test/csp.html> is the same test with a strict Content Security Policy (`style-src 'self'`) and hostile site CSS. The script sets all its styles through JavaScript (CSSOM), so the CSP does not block them, and the site CSS does not change them.
 
+<http://localhost:8080/test/hover.html> tests the hover emulation: a CSS menu, a JavaScript menu, a button with `:hover` and `:active`, and a CSS file from another server with CORS. For this page, also start the CORS server:
+
+```bash
+python3 test/cors_server.py 8082
+```
+
 Keys on a PC: arrows, Enter, Escape (= Back), F1 (= Red), F2 (= Green), F3 (= Yellow), F4 (= Blue).
 
 Before you run `scripts/configure.sh`, the Yellow key opens the local home screen (`/docs/index.html`).
@@ -137,6 +154,8 @@ Before you run `scripts/configure.sh`, the Yellow key opens the local home scree
 ## Limits
 
 - **Clicks are simulated.** Some sites accept only "real" clicks, for example to start a video with sound or to open a new window. If a click has no effect, use the video finder (Green) or full screen (Blue).
+- **Hover is emulated.** A script cannot turn on the CSS state `:hover`. For each site rule with `:hover` or `:active`, the script adds a copy that uses the attribute `data-tvb-hover` or `data-tvb-active`, and sets this attribute on the element below the cursor and its ancestors. CSS files from other servers can be read only when the server allows CORS. Hover rules in CSS files without CORS do not work.
+- **Recent sites** come only from the home screen: the sites that you open there, and the pages where you push Yellow. Pages that you leave in another way are not in the list.
 - **Links to new windows** open in the same window.
 - **DRM.** Streams with DRM (Widevine, PlayReady) do not play in the own player. Use the site player with Blue.
 - **HLS and DASH in the own player.** Samsung TVs play HLS (`.m3u8`) and MP4 natively. DASH (`.mpd`) support depends on the TV model.

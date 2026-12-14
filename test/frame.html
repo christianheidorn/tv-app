@@ -19,6 +19,10 @@
     var x = new XMLHttpRequest();
     x.open('GET', 'stream.m3u8?token=abc123');
     x.send();
+    // Hover test: tell the test page when the frame button gets or loses the hover.
+    var fb = document.getElementById('fbtn');
+    fb.addEventListener('mouseenter', function () { parent.postMessage({ hoverlog: 'frame-enter' }, '*'); });
+    fb.addEventListener('mouseleave', function () { parent.postMessage({ hoverlog: 'frame-leave' }, '*'); });
   </script>
 </body>
 </html>

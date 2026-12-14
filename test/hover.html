@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' http://localhost:8082; style-src 'self' http://localhost:8082; script-src 'self'">
+  <title>TV Browser hover test</title>
+  <!-- Same-origin sheet: the script changes it with CSSOM -->
+  <link rel="stylesheet" href="hover.css">
+  <!-- Cross-origin sheet with CORS (port 8082): the script loads it again with XHR -->
+  <link rel="stylesheet" href="http://localhost:8082/test/hover-cors.css">
+  <script src="hover.js"></script>
+  <script src="../dist/userScript.js"></script>
+</head>
+<body>
+  <h1>Hover test (strict CSP)</h1>
+  <nav class="menu">
+    <span class="menu-title" id="css-menu">CSS menu (opens on :hover)</span>
+    <ul class="sub"><li id="css-item">CSS item</li></ul>
+  </nav>
+  <div id="js-menu" class="box">JS menu (mouseenter)<div id="js-sub" class="hidden">JS item</div></div>
+  <button id="btn" class="hbtn">Button (:hover color, :active)</button>
+  <div id="cors-box" class="box cors">Cross-origin CSS :hover</div>
+  <p id="log">-</p>
+</body>
+</html>
