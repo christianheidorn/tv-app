@@ -23,6 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
+  var VERSION = '2.1.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -487,6 +488,9 @@
   var hoverSheets = [];     // sheets already done: { sheet, n }
   var hoverExtra = null;    // sheet that holds copies of cross-origin rules
   var fetchedCss = {};      // href -> true (requested)
+  // Numbers for the "Hover check" screen (menu).
+  var hovStat = { sheets: 0, readable: 0, cross: 0, crossOk: 0, crossFail: 0,
+    rules: 0, copies: 0, failed: 0, failSel: '', moves: 0, last: '', err: '' };
 
   function hasPseudo(sel) { PSEUDO_RE.lastIndex = 0; return PSEUDO_RE.test(sel); }
 
@@ -547,10 +551,12 @@
       if (!sel) continue;
       var next = list[i + 1];
       if (next && next.selectorText === sel) { i++; continue; }   // copy exists
+      hovStat.rules++;
       try {
         owner.insertRule(sel + '{' + r.style.cssText + '}', i + 1);
+        hovStat.copies++;
         i++;
-      } catch (e) { /* selector not supported in this engine */ }
+      } catch (e) { hovStat.failed++; hovStat.failSel = sel.slice(0, 80); }
     }
   }
 
@@ -642,17 +648,21 @@
       var x = new XMLHttpRequest();
       x.open('GET', href, true);
       x.onload = function () {
-        if (x.status < 200 || x.status >= 300) return;
+        if (x.status < 200 || x.status >= 300) { hovStat.crossFail++; return; }
+        hovStat.crossOk++;
         var rules = hoverRulesFromText(x.responseText, href, media);
         if (!rules.length) return;
         var target = extraSheet();
-        if (!target) return;
+        if (!target) { hovStat.failed += rules.length; return; }
         for (var i = 0; i < rules.length; i++) {
-          try { target.insertRule(rules[i], target.cssRules.length); } catch (e) { /* ignore */ }
+          hovStat.rules++;
+          try { target.insertRule(rules[i], target.cssRules.length); hovStat.copies++; }
+          catch (e) { hovStat.failed++; hovStat.failSel = rules[i].slice(0, 80); }
         }
       };
+      x.onerror = function () { hovStat.crossFail++; };
       x.send();
-    } catch (e) { /* no CORS */ }
+    } catch (e) { hovStat.crossFail++; }
   }
 
   function sheetDone(sheet) {
@@ -662,17 +672,30 @@
 
   // Runs often, but does real work only for new sheets or sheets with new rules.
   function patchHoverRules() {
-    var sheets = document.styleSheets;
+    var sheets = document.styleSheets, readable = 0, cross = 0;
     for (var i = 0; i < sheets.length; i++) {
       var sh = sheets[i], list;
       if (sh.ownerNode && sh.ownerNode.__tvbOwn) continue;
       try { list = sh.cssRules; } catch (e) { list = null; }
-      if (!list) { fetchCrossOrigin(sh); continue; }
+      if (!list) { cross++; fetchCrossOrigin(sh); continue; }
+      readable++;
       var d = sheetDone(sh);
       if (d && d.n === list.length) continue;
-      patchRules(sh, list);
+      try { patchRules(sh, list); } catch (e) { hovStat.err = 'patch: ' + e; }
       if (d) d.n = list.length; else hoverSheets.push({ sheet: sh, n: list.length });
     }
+    hovStat.sheets = sheets.length;
+    hovStat.readable = readable;
+    hovStat.cross = cross;
+  }
+
+  function describe(el) {
+    if (!el || el.nodeType !== 1) return '(none)';
+    var d = el.tagName.toLowerCase();
+    if (el.id) d += '#' + el.id;
+    var c = typeof el.className === 'string' ? el.className.replace(/^\s+|\s+$/g, '') : '';
+    if (c) d += '.' + c.split(/\s+/).slice(0, 3).join('.');
+    return d.slice(0, 60);
   }
 
   var hoverChain = [];       // hovered element and its ancestors, deepest first
@@ -726,8 +749,11 @@
       post(hoverFrame.contentWindow, { type: 'hover', x: -1, y: -1 });
       hoverFrame = null;
     }
-    patchHoverRules();
-    setHover(t, x, y);
+    // A fault in one step must not stop the others.
+    try { patchHoverRules(); } catch (e) { hovStat.err = 'rules: ' + e; }
+    try { setHover(t, x, y); } catch (e) { hovStat.err = 'events: ' + e; }
+    hovStat.moves++;
+    hovStat.last = describe(t);
     if (!t) return;
     if (isFrameEl(t)) {
       var p = localPoint(t, x, y);
@@ -735,8 +761,10 @@
       post(t.contentWindow, { type: 'hover', x: p.x, y: p.y });
       return;
     }
-    firePointer(t, 'pointermove', x, y);
-    fireMouse(t, 'mousemove', x, y);
+    try {
+      firePointer(t, 'pointermove', x, y);
+      fireMouse(t, 'mousemove', x, y);
+    } catch (e) { hovStat.err = 'move: ' + e; }
   }
 
   function setActive(t, on) {
@@ -1068,8 +1096,30 @@
       { label: 'Go back', act: function () { closePanel(); goBack(); } },
       { label: 'Reload page', act: function () { location.reload(); } },
       { label: 'Cursor: ' + (st.cursor ? 'on' : 'off') + '  (switch)', act: function () { closePanel(); toggleCursor(); } },
+      { label: 'Hover check', act: openHoverCheck },
       { label: 'Close menu', act: function () { closePanel(); } }
-    ], 'Arrows: select · OK: run · Back: close');
+    ], 'Version ' + VERSION + ' · Arrows: select · OK: run · Back: close');
+  }
+
+  // Shows what the hover emulation did on this page. Numbers to report a problem.
+  function openHoverCheck() {
+    try { patchHoverRules(); } catch (e) { hovStat.err = 'rules: ' + e; }
+    var h = hovStat, ua = navigator.userAgent;
+    var eng = (/Chrome\/(\d+)/.exec(ua) || [])[1];
+    var line = function (t) { return { off: true, label: t }; };
+    openPanel('menu', 'Hover check · version ' + VERSION, [
+      line('Browser engine: ' + (eng ? 'Chrome ' + eng : ua.slice(0, 60))),
+      line('Pointer events: ' + (typeof window.PointerEvent === 'function' ? 'yes' : 'no (mouse events only)')),
+      line('Style sheets: ' + h.sheets + ' · readable: ' + h.readable + ' · other server: ' + h.cross),
+      line('Other-server sheets loaded: ' + h.crossOk + ' · blocked: ' + h.crossFail),
+      line('Hover rules found: ' + h.rules + ' · copies added: ' + h.copies + ' · failed: ' + h.failed),
+      line('Last failed rule: ' + (h.failSel || '(none)')),
+      line('Cursor hovers sent: ' + h.moves),
+      line('Element below cursor: ' + h.last),
+      line('Marked elements now: ' + document.querySelectorAll('[' + HOV + ']').length),
+      line('Last error: ' + (h.err || '(none)')),
+      { label: 'Close', act: function () { closePanel(); } }
+    ], 'Move the cursor onto a menu first, then open this check.');
   }
 
   function score(v) { return (v.playing ? 1e9 : 0) + v.w * v.h; }

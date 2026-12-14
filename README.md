@@ -11,7 +11,7 @@ TV Browser is a **TizenBrew module**. TizenBrew is an open-source tool for Samsu
 | **Home screen (portal)** | Address field, recent sites and bookmarks. TizenBrew opens it when you start the module. |
 | **Recent sites** | The home screen keeps the last 12 sites that you opened. When you push Yellow on a site, that page goes to the top of the list with its title. |
 | **Remote cursor** | The arrows move a cursor. OK clicks. The page scrolls when the cursor touches an edge. Clicks also work in embedded frames from other sites. |
-| **Hover** | The cursor sends the full set of mouse and pointer events (also `mouseenter`, `mouseleave`, `pointerenter`, `pointermove`). It also emulates the CSS states `:hover` and `:active` (see "Limits"). |
+| **Hover** | The cursor sends the full set of mouse and pointer events (also `mouseenter`, `mouseleave`, `pointerenter`, `pointermove`). It also emulates the CSS states `:hover` and `:active` (see "Limits"). Red → **Hover check** shows the script version and what the emulation did on the current page. |
 | **Video finder (Green)** | Shows all video players on the page, also the players in embedded frames. It also shows the stream addresses (`.m3u8`, `.mpd`, `.mp4`, `.webm`) that the page loads. This includes streams that a player makes with JavaScript. |
 | **Full screen (Blue)** | Puts the largest video of the page in full screen, also when the video is in an embedded frame. |
 | **Own player** | Plays a stream address from the video finder in a full-screen player. |
