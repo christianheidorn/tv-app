@@ -26,17 +26,18 @@
 
     <h2>Bookmarks</h2>
     <ul id="bookmarks" class="grid"></ul>
-
-    <h2>Keys on a site</h2>
-    <table class="keys">
-      <tr><th>Arrows / OK</th><td>Move the cursor / click</td></tr>
-      <tr><th>Back</th><td>Previous page</td></tr>
-      <tr><th class="red">Red</th><td>Menu (bookmark, reload, cursor on/off)</td></tr>
-      <tr><th class="green">Green</th><td>Find the videos on the page</td></tr>
-      <tr><th class="yellow">Yellow</th><td>Back to this home screen</td></tr>
-      <tr><th class="blue">Blue</th><td>Main video full screen</td></tr>
-    </table>
   </main>
+
+  <!-- Always visible: the keys on a site -->
+  <footer id="legend" class="legend">
+    <b>On a site:</b>
+    <span>Arrows / OK: cursor, click</span>
+    <span>Back: previous page</span>
+    <span><i class="red">&#9679;</i> Red: menu, links on the page</span>
+    <span><i class="green">&#9679;</i> Green: videos</span>
+    <span><i class="yellow">&#9679;</i> Yellow: home</span>
+    <span><i class="blue">&#9679;</i> Blue: full screen</span>
+  </footer>
 
   <div id="toast" role="status"></div>
   <script src="portal.js"></script>

@@ -10,7 +10,7 @@ html, body {
   font-size: 1.6vw;
 }
 
-main { padding: 4vw 6vw; }
+main { padding: 4vw 6vw 7vw; }   /* bottom: room for the fixed key legend */
 
 h1 { font-size: 3.4vw; margin: 0 0 .4vw; letter-spacing: -.05vw; }
 h2 { font-size: 2vw; margin: 2.6vw 0 1vw; }
@@ -55,9 +55,22 @@ header { margin-bottom: 2vw; }
 .card:focus { background: #24304a; }
 .grid .empty { color: #8a93a6; }
 
-.keys { border-collapse: collapse; color: #cfd5e2; font-size: 1.4vw; }
-.keys th { text-align: left; width: 14vw; padding: .25vw 1.5vw .25vw 0; }
-.keys td { padding: .25vw 0; }
+.legend {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #161b26;
+  border-top: .15vw solid #2a3245;
+  color: #cfd5e2;
+  font-size: 1.3vw;
+  padding: 1vw 6vw;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.legend b { margin-right: 1.2vw; }
+.legend span { margin-right: 2vw; }
+.legend i { font-style: normal; }
 .red { color: #ff5a5a; }
 .green { color: #4cd07d; }
 .yellow { color: #ffd23f; }
@@ -66,7 +79,7 @@ header { margin-bottom: 2vw; }
 #toast {
   position: fixed;
   left: 50%;
-  bottom: 5vh;
+  bottom: 8vw;
   transform: translateX(-50%);
   max-width: 70vw;
   background: rgba(30, 36, 50, .96);

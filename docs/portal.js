@@ -133,6 +133,14 @@
     return list[i] ? { kind: kind, index: i, item: list[i] } : null;
   }
 
+  // The fixed key legend covers the bottom of the screen: keep the focused element above it.
+  document.addEventListener('focus', function (e) {
+    var el = e.target, lg = $('legend');
+    if (!el || !el.getBoundingClientRect || !lg) return;
+    var r = el.getBoundingClientRect(), limit = window.innerHeight - lg.offsetHeight - 16;
+    if (r.bottom > limit) window.scrollBy(0, r.bottom - limit);
+  }, true);
+
   function focusIn(ul, index) {
     var cards = ul.querySelectorAll('.focusable');
     if (cards.length) cards[Math.min(index, cards.length - 1)].focus();

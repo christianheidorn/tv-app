@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.2.0';
+  var VERSION = '2.3.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -35,7 +35,7 @@
   var MEDIA_RE = /\.(m3u8|mpd|mp4|webm|m4v|mov)(\?|#|$)/i;
 
   // Shared state. In frames this is a copy that the top page sends.
-  var st = { mode: 'none', cursor: true };   // mode: none | menu | videos | fs
+  var st = { mode: 'none', cursor: true };   // mode: none | menu | videos | links | fs
 
   /*
    * "This device has a mouse." A TV remote has no mouse, so the TV reports
@@ -1082,7 +1082,10 @@
     if (!panel) return;
     listEl.innerHTML = '';
     var selEl = null;
-    for (var i = 0; i < items.length; i++) {
+    // Long lists (links): render only the part near the selection, so the TV stays fast.
+    var from = 0, to = items.length;
+    if (items.length > 80) { from = Math.max(0, sel - 30); to = Math.min(items.length, from + 80); }
+    for (var i = from; i < to; i++) {
       var it = mk('div', S.item, items[i].label);
       if (items[i].off) css(it, S.itemOff);
       if (i === sel) css(it, S.itemSel);
@@ -1109,6 +1112,14 @@
         for (i = sel + 1; i < items.length; i++) if (!items[i].off) { sel = i; break; }
         renderPanel();
         break;
+      case K.RIGHT: case K.FF:   // 10 down
+        for (i = Math.min(items.length - 1, sel + 10); i > sel; i--) if (!items[i].off) { sel = i; break; }
+        renderPanel();
+        break;
+      case K.RW:                 // 10 up
+        for (i = Math.max(0, sel - 10); i < sel; i++) if (!items[i].off) { sel = i; break; }
+        renderPanel();
+        break;
       case K.ENTER:
         if (items[sel] && !items[sel].off) items[sel].act();
         break;
@@ -1130,6 +1141,7 @@
   function openMenu() {
     openPanel('menu', 'TV Browser', [
       { label: 'Home  (Yellow)', act: goPortal },
+      { label: 'Links on this page', act: openLinks },
       { label: 'Find videos  (Green)', act: openVideos },
       { label: 'Video full screen  (Blue)', act: function () { closePanel(); fsMain(); } },
       { label: 'Save as bookmark', act: saveBookmark },
@@ -1162,6 +1174,60 @@
       line('Last error: ' + (h.err || '(none)')),
       { label: 'Close', act: function () { closePanel(); } }
     ], 'Move the cursor onto a menu first, then open this check.');
+  }
+
+  /* ----- Link list -----
+   * All links of the page, also the ones in closed menus (hover does not open
+   * them on every site). OK opens the link in this window.
+   */
+  function absUrl(v) {
+    var a = document.createElement('a');
+    a.href = v;
+    return a.href;
+  }
+
+  function linkText(el) {
+    var t = (el.textContent || '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
+    var img = el.querySelector && el.querySelector('img[alt]');
+    // A large clickable block (card): its image text is the better name.
+    if (img && img.alt && (el.tagName !== 'A' || !t || t.length > 60)) t = img.alt;
+    if (!t) t = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+    return t.length > 90 ? t.slice(0, 89) + '…' : t;
+  }
+
+  function collectLinks() {
+    var els = document.querySelectorAll('a[href], area[href], [data-href]');
+    var here = location.href.split('#')[0], seen = {}, out = [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], tag = el.tagName;
+      var raw = (tag === 'A' || tag === 'AREA') && el.getAttribute('href') !== null
+        ? el.href : absUrl(el.getAttribute('data-href') || '');
+      if (!raw || !/^https?:/i.test(raw)) continue;              // javascript:, mailto:, ...
+      if (raw.split('#')[0] === here && raw.indexOf('#') >= 0) continue;   // jump on this page
+      var text = linkText(el);
+      if (seen.hasOwnProperty(raw)) {
+        if (!out[seen[raw]].text && text) out[seen[raw]].text = text;
+        continue;
+      }
+      seen[raw] = out.length;
+      out.push({ url: raw, text: text });
+    }
+    return out;
+  }
+
+  function openLinks() {
+    var links = collectLinks(), list = [];
+    for (var i = 0; i < links.length; i++) {
+      (function (l) {
+        list.push({
+          label: (l.text ? l.text + '  ·  ' : '') + shortUrl(l.url),
+          act: function () { closePanel(); location.href = l.url; }
+        });
+      })(links[i]);
+    }
+    if (!list.length) list.push({ off: true, label: 'No links found on this page.' });
+    openPanel('links', 'Links on this page (' + links.length + ')', list,
+      'Up/Down: select · Right/FF: 10 down · RW: 10 up · OK: open · Back: close');
   }
 
   function score(v) { return (v.playing ? 1e9 : 0) + v.w * v.h; }
@@ -1288,7 +1354,7 @@
     if (isPortal) return;   // the portal page has its own key handling
     if (k === K.YELLOW) { goPortal(); return; }
     if (st.mode === 'fs') { fsKey(k); return; }
-    if (st.mode === 'menu' || st.mode === 'videos') { panelKey(k); return; }
+    if (st.mode === 'menu' || st.mode === 'videos' || st.mode === 'links') { panelKey(k); return; }
     if (!st.cursor && (isArrow(k) || k === K.ENTER || k === K.BACK)) return;
     switch (k) {
       case K.LEFT: moveCursor(-1, 0, rep); break;

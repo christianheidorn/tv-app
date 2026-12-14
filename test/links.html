@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TV Browser link list test</title>
+  <style>.sub { display: none; } nav:hover .sub { display: block; }</style>
+  <script src="../dist/userScript.js"></script>
+</head>
+<body>
+  <h1>Link list test</h1>
+  <nav>Menu (closed)
+    <ul class="sub">
+      <li><a href="index.html">Hidden menu link</a></li>
+      <li><a href="flip.html">Flip test</a></li>
+    </ul>
+  </nav>
+  <a class="card" href="hover.html"><img alt="Card with image only" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+  <a href="hover.html">Duplicate of the card</a>
+  <a href="javascript:void(0)">Script link (not listed)</a>
+  <a href="#top">Jump on this page (not listed)</a>
+  <a href="mailto:x@example.com">Mail (not listed)</a>
+  <a href="csp.html" aria-label="Label only"></a>
+  <div data-href="index.html?x=1">Clickable div</div>
+  <p id="many"></p>
+  <script src="links.js"></script>
+</body>
+</html>
