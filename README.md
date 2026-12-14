@@ -109,19 +109,20 @@ Follow the TizenBrew guide: <https://github.com/reisxd/TizenBrew>. In short:
 
 1. Start TizenBrew on the TV.
 2. Select **Add module**.
-3. Type `gh/YOUR-GITHUB-USER/tv-app`. If your TizenBrew version asks only for the repository, type `YOUR-GITHUB-USER/tv-app`.
+3. Select **GitHub module** and type `YOUR-GITHUB-USER/tv-app@main`. Do not type `gh/`: TizenBrew adds it. Use `@main`: without it, jsDelivr can send an old script for hours, and a purge does not help.
 4. Select **TV Browser** in the module list. The home screen opens.
 
 ## Change the module
 
 1. Change the files and push them to GitHub.
-2. jsDelivr keeps old files for up to 12 hours. To load the new script at once, open this address in a browser:
+2. jsDelivr keeps old files for up to 12 hours. To load the new script at once, open these addresses in a browser:
 
 ```
 https://purge.jsdelivr.net/gh/YOUR-GITHUB-USER/tv-app@main/dist/userScript.js
+https://purge.jsdelivr.net/gh/YOUR-GITHUB-USER/tv-app@main/package.json
 ```
 
-3. Restart the module on the TV.
+3. Close TizenBrew fully and start it again (it keeps the script in memory). Red → the menu shows the script version.
 
 Changes to the home screen (`docs/`) are live after GitHub Pages has published them (approximately 1 minute).
 
