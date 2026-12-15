@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.10.3';
+  var VERSION = '2.11.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -324,6 +324,33 @@
 
   var fs = null;   // { v, ph, box, osd, fill, time, msg, saved, timer, handlers }
 
+  var SUBS = 'tvb.subs.';
+  function subsOn() { try { return localStorage.getItem(SUBS + location.host) === '1'; } catch (e) { return false; } }
+
+  // Subtitles follow the setting: the video's text tracks, and JW Player's own captions.
+  function applySubs(v) {
+    var on = subsOn(), first = true, i;
+    try {
+      var tt = v ? v.textTracks : null;
+      for (i = 0; tt && i < tt.length; i++) {
+        if (!/subtitles|captions/.test(tt[i].kind)) continue;
+        var want = on && first ? 'showing' : 'disabled';
+        if (tt[i].mode !== want) tt[i].mode = want;
+        first = false;
+      }
+    } catch (e) { /* old engine */ }
+    try {
+      var jw = typeof window.jwplayer === 'function' ? window.jwplayer() : null;
+      if (jw && jw.setCurrentCaptions && jw.getCurrentCaptions) {
+        var cur = jw.getCurrentCaptions();
+        if (!on && cur) jw.setCurrentCaptions(0);
+        if (on && !cur && jw.getCaptionsList && jw.getCaptionsList().length > 1) jw.setCurrentCaptions(1);
+      }
+    } catch (e) { /* not JW Player */ }
+    var jc = document.querySelectorAll('.jw-captions, .jw-text-track-container');
+    for (i = 0; i < jc.length; i++) css(jc[i], { display: on ? '' : 'none' });
+  }
+
   function enterFs(v) {
     if (fs) exitFs();
     var box = mk('div', S.fsBox);
@@ -353,6 +380,7 @@
     box.appendChild(osd);
     v.controls = false;
     css(v, S.fsVideo);
+    applySubs(v);
     lockScroll(true);
 
     var h = {
@@ -370,6 +398,13 @@
     v.addEventListener('error', h.err);
 
     fs = { v: v, ph: ph, box: box, osd: osd, fill: fill, time: time, msg: msg, saved: saved, timer: null, h: h };
+    fs.guard = setInterval(function () {
+      if (!fs || fs.v !== v) return;
+      if (v.parentNode !== box) box.insertBefore(v, box.firstChild);
+      css(v, S.fsVideo);
+      if (v.controls) v.controls = false;
+      applySubs(v);
+    }, 400);
     updOsd();
     showOsd();
     if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () { /* shown by events */ }); }
@@ -385,6 +420,7 @@
     v.removeEventListener('waiting', h.wait);
     v.removeEventListener('error', h.err);
     clearTimeout(fs.timer);
+    clearInterval(fs.guard);
     if (v.__tvbOwn) {
       v.pause();
       v.removeAttribute('src');
@@ -1169,6 +1205,7 @@
       { label: 'Go back', act: function () { closePanel(); goBack(); } },
       { label: 'Reload page', act: function () { location.reload(); } },
       { label: 'Cursor: ' + (st.cursor ? 'on' : 'off') + '  (switch)', act: function () { closePanel(); toggleCursor(); } },
+      { label: 'Subtitles: ' + (subsOn() ? 'on' : 'off') + '  (switch)', act: function () { closePanel(); subsToggle(); } },
       { label: 'Hover check', act: openHoverCheck },
       { label: 'Close menu', act: function () { closePanel(); } }
     ], 'Version ' + VERSION + ' · Arrows: select · OK: run · Back: close');
@@ -1606,6 +1643,12 @@
     var v = kitPlayer();
     if (!v || v.__tvbProg) return;
     v.__tvbProg = true;
+    // The site starts its player by itself: no playing behind the TV view, only after Play.
+    v.addEventListener('playing', function () {
+      if (st.mode !== 'fs' && (tv || tvCover)) { try { v.pause(); } catch (e) { /* ignore */ } }
+      applySubs(v);
+    });
+    v.addEventListener('loadedmetadata', function () { applySubs(v); });
     var last = 0;
     v.addEventListener('timeupdate', function () {
       var n = new Date().getTime();
@@ -1613,6 +1656,28 @@
     });
     v.addEventListener('pause', function () { progSave(v); });
     v.addEventListener('ended', function () { progSave(v); });
+  }
+
+  function subsToggle() {
+    try { localStorage.setItem(SUBS + location.host, subsOn() ? '0' : '1'); } catch (e) { /* ignore */ }
+    var vs = document.getElementsByTagName('video');
+    for (var i = 0; i < vs.length; i++) applySubs(vs[i]);
+    toast(subsOn() ? 'Subtitles on' : 'Subtitles off', 2000);
+  }
+
+  function subsLabel() { return 'CC  Subtitles: ' + (subsOn() ? 'on' : 'off'); }
+
+  // The YouTube trailer link: span.js-trailer-open[ytlink], also with data-ytlink or a YouTube address.
+  function kitTrailer() {
+    var els = document.querySelectorAll('.js-trailer-open, [ytlink], [data-ytlink]');
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i], inner = e.querySelector('[ytlink], [data-ytlink]') || e;
+      var v = inner.getAttribute('ytlink') || inner.getAttribute('data-ytlink') || e.getAttribute('data-yt') ||
+        e.getAttribute('data-id') || e.getAttribute('href') || '';
+      var id = /youtu/.test(v) || /^[\w-]{6,}$/.test(v.replace(/^\s+|\s+$/g, '')) ? ytId(v) : '';
+      if (id) return id;
+    }
+    return '';
   }
 
   function ytId(v) {
@@ -1820,7 +1885,7 @@
       var name = listName(lists[l]);
       if (items.length) found.push({ title: name !== 'Results' ? name : headingBefore(lists[l]) || name, items: items });
     }
-    var player = kitPlayer(), eps = kitEpisodes().length, trailer = document.querySelector('.js-trailer-open[ytlink]');
+    var player = kitPlayer(), eps = kitEpisodes().length, trailer = kitTrailer();
     var media = !!(player || eps), show = media || trailer ? kitTitle() : '', seasons = eps ? kitSeasons(show) : [];
     if (!found.length && !seasons.length && !player && !trailer) return null;
     if (/\/season\/[^\/]+\/episode\/[^\/]+$/.test(pageKey())) media = true;
@@ -1871,7 +1936,11 @@
             sub: np ? 'Continue at ' + fmt(last.t) + ' of ' + fmt(last.d) : 'OK: play this episode' }));
         }
       }
-      if (trailer) watch.push(ext(base, { act: tvTrailer, yt: ytId(trailer.getAttribute('ytlink')), label: '▶  Trailer', sub: 'YouTube trailer' }));
+      if (trailer) watch.push(ext(base, { act: tvTrailer, yt: trailer, label: '▶  Trailer', sub: 'YouTube trailer' }));
+      if (player || epKey) {
+        watch.push(ext(base, { act: function (it) { subsToggle(); it.label = subsLabel(); tvRelabel(it); }, label: subsLabel(),
+          sub: 'Subtitles in the player (OK: switch)' }));
+      }
       if (media || epKey) {
         watch.push(ext(base, { act: favToggle, favBtn: true, key: mediaKey(), label: '♡  Add to favorites', sub: 'Green on a title adds it too',
           favTitle: ogt ? cleanText(ogt.getAttribute('content')) : show, favImg: og ? goodUrl(og.getAttribute('content')) : '' }));
@@ -2061,6 +2130,7 @@
     tvMarks();
     tvCoverOff();
     tv.hasPlayer = !!kitPlayer();
+    tv.hasTrailer = !!kitTrailer();
     var ap = '';
     try { ap = sessionStorage.getItem(AUTOPLAY); } catch (e) { /* ignore */ }
     if (ap && ap === pageKey()) {
@@ -2075,6 +2145,7 @@
     } catch (e) { /* ignore */ }
     lockScroll(true);
     setMode('tv');
+    pageUnfocus();
     tvShow();
     return true;
   }
@@ -2187,6 +2258,12 @@
         if (el.__heart) css(el.__heart, { display: it.fav ? 'block' : 'none' });
         if (it.favBtn) el.textContent = it.fav ? '♥  In favorites' : '♡  Add to favorites';
       }
+    }
+  }
+
+  function tvRelabel(it) {
+    for (var r = 0; r < tv.rows.length; r++) {
+      for (var c = 0; c < tv.rows[r].items.length; c++) if (tv.rows[r].items[c] === it) tv.cardEls[r][c].textContent = it.label;
     }
   }
 
@@ -2537,10 +2614,18 @@
     if (tvWanted()) tvOpen(true);
     setInterval(function () {
       progWatch();
+      pageUnfocus();
       // The player made its video after the view opened: build the view again, now with Play.
-      if (tv && st.mode === 'tv' && !tv.hasPlayer && !tv.fav && !tv.pending && !tv.sp && !tv.modal && !tv.dd &&
-          !tv.searchInput && !tv.top && tv.r === 0 && kitPlayer()) {
+      if (tv && st.mode === 'tv' && (!tv.hasPlayer && kitPlayer() || !tv.hasTrailer && kitTrailer()) &&
+          !tv.fav && !tv.pending && !tv.sp && !tv.modal && !tv.dd &&
+          !tv.searchInput && !tv.top && tv.r === 0) {
         tvOpen(true, true);
+      }
+      // Full screen, but the player made a new video element and plays that one: show the new one.
+      var kp = kitPlayer();
+      if (st.mode === 'fs' && fs && fsTarget && !fsTarget.path.length && kp && kp !== fs.v && !fs.box.contains(kp) &&
+          (!fs.v.currentSrc || fs.v.paused && !kp.paused)) {
+        fsOn([], vidId(kp));
       }
       if (location.href !== lastHref) { lastHref = location.href; tries = 0; }
       if (tv && tv.pending) {
@@ -2773,6 +2858,14 @@
     try { seen = sessionStorage.getItem('tvb.hint') === '1'; sessionStorage.setItem('tvb.hint', '1'); } catch (e) { /* ignore */ }
     if (!seen) toast('TV Browser · Red: menu · Green: videos · Blue: full screen · Yellow: home', 5000);
   }
+
+  // Under the TV view no page field may keep focus (the TV opens its keyboard for a focused field on OK).
+  // The site's search field takes focus by itself on results pages (autofocus, its own script).
+  function pageUnfocus(t) {
+    t = t || document.activeElement;
+    if ((st.mode === 'tv' && tv && tv.el && !tv.el.contains(t) || tvCover) && isEditable(t)) { try { t.blur(); } catch (x) { /* ignore */ } }
+  }
+  window.addEventListener('focusin', function (e) { pageUnfocus(e.target); }, true);
 
   tvCoverEarly();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

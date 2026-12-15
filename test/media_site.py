@@ -116,8 +116,8 @@ def navbar(path):
             '<i class="fa fa-list"></i> My Lists <span class="badge">3</span></a><div class="dropdown-menu">'
             '<a class="nav-link" href="/mylists/watchlist">Watchlist</a><a class="nav-link" href="/mylists/seen">Seen</a></div></li></ul>'
             '<form class="search" onsubmit="location.href=\'/search/\'+encodeURIComponent(this.q.value);return false">'
-            '<input name="q" placeholder="Search"></form></nav>'
-            % (link('/', 'Home'), movies, series, link('/top', 'Top rated')))
+            '<input name="q" placeholder="Search"%s></form></nav>'
+            % (link('/', 'Home'), movies, series, link('/top', 'Top rated'), ' autofocus' if path.startswith('/search/') else ''))
 
 
 CSS = '''body{margin:0;font:14px sans-serif;background:#f4f4f4}
@@ -162,10 +162,17 @@ def list_page(path, heading, items, page_no):
 
 
 def player(i):
-    # Like JW Player: the video element appears only after the player script has set up (1.5 s).
-    return ('<div class="jwplayer"><div class="jw-wrapper"><div class="jw-media"></div></div></div>'
-            '<script>setTimeout(function () { document.querySelector(".jw-media").innerHTML ='
-            ' \'<video class="jw-video" src="/test/clip.mp4" controls width="640"></video>\'; }, 1500);</script>')
+    # Like JW Player: the video appears after setup (1.5 s), starts by itself with captions on, and on
+    # each play puts the video back into its own box.
+    return ('<div class="jwplayer"><div class="jw-wrapper"><div class="jw-media"></div>'
+            '<div class="jw-captions">Caption text</div></div></div>'
+            '<script>setTimeout(function () {'
+            ' var m = document.querySelector(".jw-media");'
+            ' m.innerHTML = \'<video class="jw-video" src="/test/clip.mp4" muted autoplay controls width="640">'
+            '<track kind="subtitles" src="/captions.vtt" srclang="en" label="English" default></video>\';'
+            ' var v = m.firstChild; v.addEventListener("play", function () {'
+            '  setTimeout(function () { if (v.parentNode !== m) m.appendChild(v); v.style.width = "640px"; }, 300); });'
+            '}, 1500);</script>')
 
 
 def seasons(i):
@@ -192,7 +199,8 @@ def media_page(path, i, episode):
         if episode:
             name += ' · Season %s, Episode %s' % (episode[1], episode[3])
         main = player(i) + (seasons(i) if episode else '')    # episode pages keep the season list
-    main = ('<span class="js-trailer-open" ytlink="aqz-KE-bpKQ">Trailer</span>'
+    main = ('<div class="trailer-slot"></div><script>setTimeout(function () { document.querySelector(".trailer-slot").innerHTML ='
+            ' \'<span class="js-trailer-open" ytlink="aqz-KE-bpKQ">Trailer</span>\'; }, 2500);</script>'
             '<div class="moreless-content">%s is a %s title from %d. A quiet town keeps an old secret, and one '
             'stubborn person decides to follow the map that everyone else forgot, across the river and into the hills.'
             '</div>' % (html.escape(title(i)), genre(i), year(i))) + main
@@ -235,6 +243,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         if u.path.startswith(('/dist/', '/test/')):
             return super().do_GET()
         m = re.match(r'^/t/p/w(\d+)/(\d+)\.jpg$', u.path)
+        if u.path == '/captions.vtt':
+            return self.reply('WEBVTT\n\n00:00.000 --> 01:00.000\nCaption text\n', 'text/vtt')
         if m:
             return self.reply(still(int(m.group(2)), int(m.group(1))), 'image/svg+xml')
         if u.path.startswith('/poster/') and u.path.endswith('.svg'):
