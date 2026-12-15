@@ -1,7 +1,7 @@
 {
   "name": "tv-browser",
   "appName": "TV Browser",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Open any site on a Samsung TV, control it with a remote cursor, find videos and play them full screen.",
   "packageType": "mods",
   "websiteURL": "https://christianheidorn.github.io/tv-app/",

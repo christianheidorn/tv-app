@@ -4,8 +4,12 @@ div.cflip cards, ul.pagination with data-p, search at /search/<term>).
 
     python3 test/media_site.py 8083
 
-Routes: /  /movies/<genre>  /series/<genre>  /top  /search/<term>  /watch/<id>
-Lists have 24 cards per page and take ?page=N. /poster/<id>.svg draws a poster.
+Routes: /  /movies/<genre>  /series/<genre>  /top  /search/<term>
+        /watch/<id>/<slug>  (a series when id is a multiple of 3: seasons and episodes)
+        /watch/<id>/<slug>/season/<s>/episode/<e>
+Media pages with a video use a JW Player-like video.jw-video. All media pages
+show similar titles. Lists have 24 cards per page and take ?page=N.
+/poster/<id>.svg draws a poster, /still/<id>.svg an episode picture.
 /dist/ and /test/ serve the project files (the module script, the test clip).
 """
 import html, http.server, os, sys, urllib.parse
@@ -46,12 +50,32 @@ def poster(i):
             % (hue, (hue + 70) % 360, 120 + i % 160, 120 + i % 220, 50 + i % 60, 140 + i % 180))
 
 
+def slug(i):
+    return title(i).lower().replace(' ', '-')
+
+
+def is_series(i):
+    return i % 3 == 0
+
+
+EPISODE_WORDS = ['Pilot', 'Arrival', 'The Map', 'Low Tide', 'Signals', 'Crossing', 'Old Friends', 'The Storm', 'Return', 'Finale']
+
+
+def still(i):
+    hue = (i * 29) % 360
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">'
+            '<rect width="640" height="360" fill="hsl(%d,45%%,30%%)"/>'
+            '<rect y="240" width="640" height="120" fill="hsl(%d,40%%,18%%)"/>'
+            '<circle cx="%d" cy="130" r="%d" fill="hsl(%d,80%%,70%%)" opacity=".7"/></svg>'
+            % (hue, (hue + 40) % 360, 120 + i * 37 % 400, 30 + i % 50, (hue + 180) % 360))
+
+
 def card(i):
-    return ('<div class="cflip" data-href="/watch/%d"><div class="cflip-inner"><div class="cardthumb">'
+    return ('<div class="cflip" data-href="/watch/%d/%s"><div class="cflip-inner"><div class="cardthumb">'
             '<img src="/poster/%d.svg" alt="">'
             '<div class="card-badge top"><span>%d</span></div>'
             '<div class="card-badge bottom">%s</div></div>'
-            '<div class="card-footer">%s</div></div></div>' % (i, i, year(i), rating(i), html.escape(title(i))))
+            '<div class="card-footer">%s</div></div></div>' % (i, slug(i), i, year(i), rating(i), html.escape(title(i))))
 
 
 def content_list(items):
@@ -96,19 +120,24 @@ CSS = '''body{margin:0;font:14px sans-serif;background:#f4f4f4}
 .card-badge{position:absolute;left:4px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 4px}
 .card-badge.top{top:4px}.card-badge.bottom{bottom:4px}.card-footer{font-size:12px;padding:4px 0}
 .pagination{display:flex;list-style:none;padding:0;gap:4px}.page-item{border:1px solid #aaa;padding:4px 10px;cursor:pointer}
-.page-item.active{background:#222;color:#fff}.page-item.disabled{color:#aaa}'''
+.page-item.active{background:#222;color:#fff}
+.season-head{display:flex;gap:10px;align-items:center;margin:16px 0 6px}.watch-season-thumb{width:60px;height:90px}
+.table-episodes{border-collapse:collapse}.table-episodes td,.table-episodes th{padding:4px 8px;text-align:left}
+.rowclick{cursor:pointer}.watch-episode-thumb{width:128px;height:72px;display:block}.page-item.disabled{color:#aaa}'''
 
-JS = '''document.addEventListener('click', function (e) {
+JS = r'''document.addEventListener('click', function (e) {
   var c = e.target.closest('.cflip'); if (c) location.href = c.getAttribute('data-href');
+  var r = e.target.closest('tr.rowclick');
+  if (r) location.href = location.pathname.replace(/\/season\/.*$/, '') + '/season/' + r.getAttribute('data-pes') + '/episode/' + r.getAttribute('data-pep');
   var p = e.target.closest('.page-item[data-p]');
   if (p && !p.classList.contains('disabled')) location.href = location.pathname + '?page=' + p.getAttribute('data-p');
 });'''
 
 
-def page(path, title_text, body):
-    return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>%s · CineShelf</title>'
+def page(path, title_text, body, head=''):
+    return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>%s · CineShelf</title>%s'
             '<style>%s</style><script src="/dist/userScript.js"></script></head><body>%s<main>%s</main>'
-            '<script>%s</script></body></html>' % (html.escape(title_text), CSS, navbar(path), body, JS))
+            '<script>%s</script></body></html>' % (html.escape(title_text), head, CSS, navbar(path), body, JS))
 
 
 def list_page(path, heading, items, page_no):
@@ -117,6 +146,39 @@ def list_page(path, heading, items, page_no):
     shown = items[(page_no - 1) * PER_PAGE:page_no * PER_PAGE]
     body = '<h2>%s</h2>%s%s%s' % (html.escape(heading), pagination(page_no, pages), content_list(shown), pagination(page_no, pages))
     return page(path, heading, body)
+
+
+def player(i):
+    return ('<div class="jwplayer"><div class="jw-wrapper"><div class="jw-media">'
+            '<video class="jw-video" src="/test/clip.mp4" controls width="640"></video></div></div></div>')
+
+
+def seasons(i):
+    out = []
+    for s in range(1, 2 + (i // 3) % 3):
+        rows = ''.join(
+            '<tr class="rowclick eplist" data-pes="%d" data-pep="%d"><th scope="row">%d</th>'
+            '<td><img class="watch-episode-thumb" src="/still/%d.svg" alt=""></td>'
+            '<td><div class="epTitle">%s</div><small>%d min</small></td></tr>'
+            % (s, e, e, i * 100 + s * 10 + e, EPISODE_WORDS[(e - 1 + s) % 10], 40 + e % 15) for e in range(1, 9 + s))
+        out.append('<div class="section-watch-season"><div class="season-head">'
+                   '<img class="watch-season-thumb" src="/poster/%d.svg" alt="">'
+                   '<div class="season-name"><span>Season: </span><span>%d</span></div></div>'
+                   '<table class="table-episodes"><tbody>%s</tbody></table></div>' % (i + s, s, rows))
+    return ''.join(out)
+
+
+def media_page(path, i, episode):
+    head = '<meta property="og:title" content="%s"><meta property="og:image" content="/poster/%d.svg">' % (html.escape(title(i)), i)
+    name = '%s (%d) · %s' % (html.escape(title(i)), year(i), rating(i))
+    if is_series(i) and not episode:
+        main = seasons(i)
+    else:
+        if episode:
+            name += ' · Season %s, Episode %s' % (episode[1], episode[3])
+        main = player(i)
+    similar = '<h2>Similar titles</h2>' + content_list([(i * 7 + n * 11) % 400 for n in range(12)])
+    return page(path, title(i), '<h1>%s</h1>%s%s' % (name, main, similar), head)
 
 
 def route(path, query):
@@ -134,9 +196,8 @@ def route(path, query):
         term = parts[1].lower()
         found = [i for i in range(400) if term in title(i).lower() or term == str(year(i))]
         return list_page(path, 'Results for "%s" (%d)' % (parts[1], len(found)), found, page_no)
-    if parts[0] == 'watch' and len(parts) == 2 and parts[1].isdigit():
-        i = int(parts[1])
-        return page(path, title(i), '<h2>%s (%d) · %s</h2><video src="/test/clip.mp4" controls width="640"></video>' % (html.escape(title(i)), year(i), rating(i)))
+    if parts[0] == 'watch' and len(parts) in (3, 7) and parts[1].isdigit():
+        return media_page(path, int(parts[1]), parts[3:])
     return None
 
 
@@ -148,6 +209,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         if u.path.startswith(('/dist/', '/test/')):
             return super().do_GET()
+        if u.path.startswith('/still/') and u.path.endswith('.svg'):
+            return self.reply(still(int(u.path[7:-4] or 0)), 'image/svg+xml')
         if u.path.startswith('/poster/') and u.path.endswith('.svg'):
             return self.reply(poster(int(u.path[8:-4] or 0)), 'image/svg+xml')
         doc = route(u.path, urllib.parse.parse_qs(u.query))

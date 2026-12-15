@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.5.0';
+  var VERSION = '2.6.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -1540,6 +1540,60 @@
 
   function kitList() { return document.querySelector('div.contentList div.cflip[data-href]'); }
 
+  // Media page with a video (JW Player): its video element.
+  function kitPlayer() { return document.querySelector('video.jw-video'); }
+
+  function kitEpisodes() { return document.querySelectorAll('tr.eplist[data-pes][data-pep]'); }
+
+  // A page of the site layout: a media list, a season list, or (on a known site) a video.
+  function kitPage() { return !!(kitList() || kitEpisodes().length || (kitPlayer() && isKitSite())); }
+
+  function kitTitle() {
+    var h = document.querySelector('h1'), m = document.querySelector('meta[property="og:title"]');
+    return txt(h) || (m && cleanText(m.getAttribute('content'))) || cleanText(document.title);
+  }
+
+  function imgSrc(img) {
+    return img ? goodUrl(img.getAttribute('data-src')) || goodUrl(img.getAttribute('src')) : '';
+  }
+
+  /* Seasons: div.section-watch-season with img.watch-season-thumb (cover) and the text
+   * "Season: N"; episodes are tr.eplist[data-pes][data-pep] (season, episode) with
+   * th[scope=row] (number), .epTitle (title) and img.watch-episode-thumb (picture).
+   * An episode is <media URL>/season/<data-pes>/episode/<data-pep>. */
+  function kitSeasons(show) {
+    var trs = kitEpisodes(), secs = document.querySelectorAll('.section-watch-season');
+    var base = location.protocol + '//' + location.host + location.pathname.replace(/\/season\/.*$/, '').replace(/\/+$/, '');
+    var covers = {}, bySeason = {}, rows = [], seen = {};
+    for (var i = 0; i < secs.length; i++) {
+      var tr = secs[i].querySelector('tr.eplist[data-pes]'), m = /Season:?\s*(\d+)/i.exec(secs[i].textContent || '');
+      var n = tr ? tr.getAttribute('data-pes') : m ? m[1] : '';
+      if (n && !covers[n]) covers[n] = imgSrc(secs[i].querySelector('img.watch-season-thumb'));
+    }
+    for (var j = 0; j < trs.length; j++) {
+      var s = trs[j].getAttribute('data-pes'), e = trs[j].getAttribute('data-pep');
+      if (!s || !e || seen[s + '/' + e]) continue;
+      seen[s + '/' + e] = true;
+      var num = txt(trs[j].querySelector('th[scope="row"]')) || e;
+      var t = txt(trs[j].querySelector('.epTitle')) || 'Episode ' + num;
+      if (!bySeason[s]) { bySeason[s] = { title: 'Season ' + s, items: [], wide: true }; rows.push(bySeason[s]); }
+      bySeason[s].items.push({ href: base + '/season/' + encodeURIComponent(s) + '/episode/' + encodeURIComponent(e),
+        img: imgSrc(trs[j].querySelector('img.watch-episode-thumb')), bg: covers[s] || '', title: t,
+        label: num + '.  ' + t, sub: show, wide: true });
+    }
+    for (var r = 0; r < rows.length; r++) rows[r].count = rows[r].items.length + ' episodes';
+    return rows;
+  }
+
+  // Play: the site's own player, full screen.
+  function kitPlay() {
+    var v = kitPlayer();
+    tvClose(true);
+    if (!v) { setMode('none'); fsMain(); return; }
+    fsOn([], vidId(v));
+    try { var p = v.play(); if (p && p.catch) p.catch(function () { /* the site starts it later */ }); } catch (e) { /* ignore */ }
+  }
+
   function isKitSite() {
     try { return localStorage.getItem(KIT_KEY + location.host) === '1'; } catch (e) { return false; }
   }
@@ -1582,10 +1636,21 @@
       }
       if (items.length) found.push({ title: headingBefore(lists[l]) || 'Results', items: items });
     }
-    if (!found.length) return null;
-    try { localStorage.setItem(KIT_KEY + location.host, '1'); } catch (e) { /* ignore */ }
+    var player = kitPlayer(), eps = kitEpisodes().length;
+    var show = player || eps ? kitTitle() : '', seasons = eps ? kitSeasons(show) : [];
+    if (!found.length && !seasons.length && !player) return null;
+    if (found.length || seasons.length) {
+      try { localStorage.setItem(KIT_KEY + location.host, '1'); } catch (e) { /* ignore */ }
+    }
+    // Media page: Play first, then the seasons, then the other lists (similar media) as rows.
     var rows = [];
-    if (found.length === 1) {
+    if (player) {
+      var og = document.querySelector('meta[property="og:image"]');
+      rows.push({ title: 'Watch', count: '', items: [{ play: true, href: location.href, title: show, label: '▶  Play',
+        sub: 'OK: play full screen', img: goodUrl(player.getAttribute('poster')) || (og ? goodUrl(og.getAttribute('content')) : '') }] });
+    }
+    rows = rows.concat(seasons);
+    if (found.length === 1 && !rows.length) {
       var all = found[0].items, cw = 20 * window.innerHeight / 100 * 2 / 3, gap = window.innerWidth / 100;
       var per = Math.max(1, Math.floor((window.innerWidth * 0.9 + gap) / (cw + gap)));
       for (var k = 0; k < all.length; k += per) {
@@ -1615,6 +1680,8 @@
     }
     closePanel(true);
     tvClose(true);
+    var pv = kitPlayer();                        // the view covers the player: pause it
+    if (pv && !pv.paused) try { pv.pause(); } catch (e) { /* ignore */ }
     var searchUrl = nav.length && (kitList() || isKitSite()) ? location.protocol + '//' + location.host + '/search/' : '';
     tv = { rows: rows, r: 0, c: [], tx: [], nav: nav, top: !rows.length, ti: 0, navTx: 0,
       searchUrl: searchUrl, search: searchUrl ? null : findSearch(), dd: null };
@@ -1638,7 +1705,7 @@
     tv.heroTitle = mk('div', TVS.heroTitle);
     tv.heroSub = mk('div', TVS.heroSub);
     var keys = mk('div', TVS.heroKeys);
-    var p1 = mk('span', TVS.pill, '▶  OK  Open');
+    var p1 = tv.okPill = mk('span', TVS.pill, '▶  OK  Open');
     css(p1, TVS.pillMain);
     keys.appendChild(p1);
     keys.appendChild(mk('span', TVS.pill, 'Back  Close view'));
@@ -1657,19 +1724,19 @@
     for (var r = 0; r < rows.length; r++) {
       var rowEl = mk('div', TVS.row);
       var title = mk('div', TVS.rowTitle, rows[r].title);
-      title.appendChild(mk('span', TVS.rowCount, rows[r].count || String(rows[r].items.length)));
+      title.appendChild(mk('span', TVS.rowCount, rows[r].count != null ? rows[r].count : String(rows[r].items.length)));
       rowEl.appendChild(title);
       var track = mk('div', TVS.track);
       var list = [];
       for (var c = 0; c < rows[r].items.length; c++) {
         var it = rows[r].items[c], card;
-        if (it.page) {
+        if (it.page || it.play) {
           card = mk('div', TVS.pageCard, it.label);
           if (it.on) css(card, TVS.pageCur);
         } else {
           card = mk('div', TVS.card);
           css(card, { width: Math.round(rows[r].wide ? cardH * 16 / 9 : cardH * 2 / 3) + 'px' });
-          if (it.title && rows[r].wide) card.appendChild(mk('div', TVS.cardLabel, it.title));
+          if (it.title && rows[r].wide) card.appendChild(mk('div', TVS.cardLabel, it.label || it.title));
           if (it.title && it.media) {
             var lab = css(mk('div', TVS.cardLabel), { 'max-height': 'none' });
             lab.appendChild(mk('div', TVS.clamp, it.title));
@@ -1799,17 +1866,18 @@
     tv.tx[r] = Math.max(0, tx);
     css(tv.rowEls[r], { transform: 'translateX(-' + tv.tx[r] + 'px)' });
     // Hero: the selected card.
-    var bg = it.img ? 'url("' + it.img.replace(/"/g, '%22') + '")' : 'none';
-    css(tv.heroBg, { 'background-image': bg });
+    var bg = it.img ? 'url("' + it.img.replace(/"/g, '%22') + '")' : 'none', back = it.bg || it.img;
+    css(tv.heroBg, { 'background-image': back ? 'url("' + back.replace(/"/g, '%22') + '")' : 'none' });
     var ah = window.innerHeight * 0.32, aw = row.wide ? ah * 16 / 9 : ah * 2 / 3;
     css(tv.heroArt, { display: it.img ? 'block' : 'none', 'background-image': bg, height: Math.round(ah) + 'px', width: Math.round(aw) + 'px' });
     css(tv.heroText, { left: (it.img ? 5 + aw * 100 / window.innerWidth + 3 : 5) + 'vw' });
-    tv.heroKicker.textContent = row.title + '  ·  ' + (it.n || c + 1) + ' / ' + (row.total || row.items.length);
+    tv.heroKicker.textContent = row.items.length > 1 ? row.title + '  ·  ' + (it.n || c + 1) + ' / ' + (row.total || row.items.length) : row.title;
+    tv.okPill.textContent = it.play ? '▶  OK  Play' : '▶  OK  Open';
     tv.heroTitle.textContent = it.title || '(no title)';
     var info = [];
     if (it.year) info.push(it.year);
     if (it.rating) info.push('★ ' + it.rating);
-    tv.heroSub.textContent = info.length ? info.join('   ·   ') : it.page ? it.href.replace(/^https?:\/\//, '') : shortUrl(it.href);
+    tv.heroSub.textContent = info.length ? info.join('   ·   ') : it.sub ? it.sub : it.page ? it.href.replace(/^https?:\/\//, '') : shortUrl(it.href);
     tvPaint();
   }
 
@@ -1820,6 +1888,7 @@
   }
 
   function tvActivate(it) {
+    if (it.play) { kitPlay(); return; }
     var a = it.a;
     // The site's own link first (single-page sites route it), the address second.
     if (a && document.documentElement.contains(a) && (a.target || '').toLowerCase() !== '_blank') {
@@ -1993,14 +2062,15 @@
   }
 
   // After OK in the TV view the next page opens in the TV view too, when it has cards.
-  // Sites with the site layout (see kitRows) open it on each page with a media list, and
-  // never on other pages (a media page is for the video).
+  // Sites with the site layout (see kitRows) open it on each page with a media list, a
+  // season list or a video (Play, then the seasons and similar media).
   // Single-page sites change the content without a new page: watch the address.
   function tvAutoWatch() {
     var lastHref = '', tries = 0;
     setInterval(function () {
       var on = false;
-      if (kitList() || isKitSite()) on = !!kitList() && tvDismissed !== location.href;
+      var kp = kitPage();
+      if (kp || isKitSite()) on = kp && tvDismissed !== location.href;
       else try { on = sessionStorage.getItem(TV_AUTO) === '1'; } catch (e) { /* ignore */ }
       if (!on || st.mode !== 'none') { lastHref = location.href; tries = 0; return; }
       if (location.href !== lastHref) { lastHref = location.href; tries = 0; }
