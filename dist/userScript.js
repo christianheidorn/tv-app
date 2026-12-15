@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.9.0';
+  var VERSION = '2.10.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -1726,17 +1726,41 @@
         img: imgSrc(trs[j].querySelector('img.watch-episode-thumb')).replace(/\/t\/p\/w(\d+)\//, function (m, w) {
           return Number(w) < 300 ? '/t/p/w300/' : m;
         }), bg: covers[s] || '', title: t,
-        label: num + '.  ' + t, sub: show, wide: true, n: num });
+        label: num + '.  ' + t, sub: show, wide: true, n: num, es: Number(s), ee: Number(e) });
     }
     for (var r = 0; r < rows.length; r++) rows[r].count = rows[r].items.length + ' episodes';
     return rows;
   }
 
   // Play: the site's own player, full screen.
+  // Opens an episode from the show page and plays it there.
+  function tvPlayEpisode(it) {
+    try { sessionStorage.setItem(AUTOPLAY, pageKey(it.href)); } catch (e) { /* ignore */ }
+    tvGo(it.href);
+  }
+  var AUTOPLAY = 'tvb.autoplay';
+
+  // Play: waits up to 10 s for the player's video (JW Player makes it after the page loads),
+  // and starts the player when it waits for a click.
+  function kitStart(n) {
+    n = n || 0;
+    if (kitPlayer() || n > 33) { kitPlay(); return; }
+    if (n === 0) {
+      toast('Starting the player…', 3000);
+      var b = document.querySelector('.jw-display-icon-display, .jw-icon-display, .jw-display-icon-container, .jwplayer');
+      if (b) try { b.click(); } catch (e) { /* ignore */ }
+    }
+    setTimeout(function () { kitStart(n + 1); }, 300);
+  }
+
   function kitPlay() {
     var v = kitPlayer();
     tvClose(true);
-    if (!v) { setMode('none'); fsMain(); return; }
+    if (!v) {
+      setMode('none');
+      if (mainVideo()) fsMain(); else toast('No video found on this page. Try Find videos in ☰ Menu.', 4000);
+      return;
+    }
     var pr = progAll()[pageKey()];
     if (progResume(pr)) {                   // resume where it stopped
       if (v.readyState >= 1) v.currentTime = pr.t;
@@ -1793,28 +1817,60 @@
     var player = kitPlayer(), eps = kitEpisodes().length, trailer = document.querySelector('.js-trailer-open[ytlink]');
     var media = !!(player || eps), show = media || trailer ? kitTitle() : '', seasons = eps ? kitSeasons(show) : [];
     if (!found.length && !seasons.length && !player && !trailer) return null;
+    if (/\/season\/[^\/]+\/episode\/[^\/]+$/.test(pageKey())) media = true;
     if (found.length || seasons.length) {
       try { localStorage.setItem(KIT_KEY + location.host, '1'); } catch (e) { /* ignore */ }
     }
     // Media page: Watch (play, trailer, favorite), then the seasons, then the other lists (similar media).
     var rows = [];
-    if (media || trailer) {
+    // An episode page (…/season/N/episode/M): its own Watch row, even before the player exists.
+    var epKey = /\/season\/[^\/]+\/episode\/[^\/]+$/.test(pageKey()) ? pageKey() : '', ep = null, all = [];
+    for (var si = 0; si < seasons.length; si++) {
+      for (var ei = 0; ei < seasons[si].items.length; ei++) {
+        var sit = seasons[si].items[ei];
+        all.push(sit);
+        if (epKey && pageKey(sit.href) === epKey) { ep = sit; sit.on = true; }
+      }
+    }
+    if (media || trailer || epKey) {
       var og = document.querySelector('meta[property="og:image"]'), ogt = document.querySelector('meta[property="og:title"]');
       var de = document.querySelector('.moreless-content');
       var base = { title: show, desc: de ? longText(de) : '',
         img: (player && goodUrl(player.getAttribute('poster'))) || (og ? goodUrl(og.getAttribute('content')) : '') };
+      var m2 = /\/season\/([^\/]+)\/episode\/([^\/]+)$/.exec(epKey);
+      if (epKey) {
+        var showName = ogt ? cleanText(ogt.getAttribute('content')) : show;
+        base.title = 'S' + m2[1] + ' E' + m2[2] + (ep ? ' · ' + ep.title : '');
+        if (ep && ep.img) { base.img = ep.img; base.bg = ep.bg; }
+      }
       var watch = [];
-      if (player) {
+      if (player || epKey) {
         var pr = progAll()[pageKey()], resume = progResume(pr);
         watch.push(ext(base, { play: true, href: location.href, label: resume ? '▶  Resume ' + fmt(pr.t) : '▶  Play',
-          sub: resume ? 'Continue at ' + fmt(pr.t) + ' of ' + fmt(pr.d) : 'OK: play full screen' }));
+          sub: (epKey ? showName + '  ·  ' : '') + (resume ? 'Continue at ' + fmt(pr.t) + ' of ' + fmt(pr.d) : 'OK: play full screen') }));
+      } else if (all.length) {
+        // Show page: continue with the episode watched last, or the next one when it is finished.
+        var last = progFor(mediaKey(), progAll()), next = null;
+        all.sort(function (x, y) { return x.es - y.es || x.ee - y.ee; });
+        for (var ai = 0; last && ai < all.length; ai++) {
+          if (pageKey(all[ai].href) !== last.k) continue;
+          next = progDone(last) ? all[ai + 1] || null : all[ai];
+        }
+        if (!last) next = all[0];
+        if (next) {
+          var np = progResume(last) && pageKey(next.href) === last.k;
+          watch.push(ext(base, { act: tvPlayEpisode, href: next.href, img: next.img || base.img, bg: next.bg, wide: !!next.img,
+            title: 'S' + next.es + ' E' + next.ee + ' · ' + next.title,
+            label: (np ? '▶  Continue ' : last ? '▶  Next ' : '▶  Play ') + 'S' + next.es + ' E' + next.ee,
+            sub: np ? 'Continue at ' + fmt(last.t) + ' of ' + fmt(last.d) : 'OK: play this episode' }));
+        }
       }
       if (trailer) watch.push(ext(base, { act: tvTrailer, yt: ytId(trailer.getAttribute('ytlink')), label: '▶  Trailer', sub: 'YouTube trailer' }));
-      if (media) {
+      if (media || epKey) {
         watch.push(ext(base, { act: favToggle, favBtn: true, key: mediaKey(), label: '♡  Add to favorites', sub: 'Green on a title adds it too',
-          favTitle: ogt ? cleanText(ogt.getAttribute('content')) : show }));
+          favTitle: ogt ? cleanText(ogt.getAttribute('content')) : show, favImg: og ? goodUrl(og.getAttribute('content')) : '' }));
       }
-      rows.push({ title: 'Watch', count: '', items: watch });
+      rows.push({ title: epKey ? 'Episode' : 'Watch', count: '', items: watch, wide: !!(epKey && ep && ep.img) });
     }
     rows = rows.concat(seasons);
     if (found.length === 1 && !rows.length) {
@@ -1855,7 +1911,7 @@
   // Actions for a page without cards.
   function pageActions() {
     var out = [];
-    if (kitPlayer() || mainVideo()) out.push({ act: kitPlay, label: '▶  Play video', title: 'Play the video', sub: 'Full screen' });
+    if (kitPlayer() || mainVideo()) out.push({ act: kitStart, label: '▶  Play video', title: 'Play the video', sub: 'Full screen' });
     out.push({ act: function () { tvClose(); openLinks(); }, label: 'Links', title: 'Links on this page', sub: 'All links of the page in a list' });
     out.push({ act: function () { tvClose(); openVideos(); }, label: 'Videos', title: 'Find videos', sub: 'Players and stream addresses on this page' });
     out.push({ act: tvDismiss, label: 'Show page', title: 'Show the page', sub: 'Close the TV view and use the cursor (Back does the same)' });
@@ -1992,6 +2048,13 @@
     document.documentElement.appendChild(box);
     tvMarks();
     tvCoverOff();
+    tv.hasPlayer = !!kitPlayer();
+    var ap = '';
+    try { ap = sessionStorage.getItem(AUTOPLAY); } catch (e) { /* ignore */ }
+    if (ap && ap === pageKey()) {
+      try { sessionStorage.removeItem(AUTOPLAY); } catch (e) { /* ignore */ }
+      setTimeout(kitStart, 0);
+    }
     tvShownHref = location.href;
     try {
       sessionStorage.setItem(TV_AUTO, '1');
@@ -2018,7 +2081,8 @@
       var from = Math.max(0, tv.c[r] - 4), to = Math.min(tv.rows[r].items.length, tv.c[r] + 12);
       for (var c = from; c < to; c++) {
         var el = tv.cardEls[r][c];
-        if (el.__tvbPainted || !tv.rows[r].items[c].img) continue;
+        var it = tv.rows[r].items[c];
+        if (el.__tvbPainted || !it.img || it.play || it.act || it.page) continue;   // buttons keep their plain look
         el.__tvbPainted = true;
         css(el, { 'background-image': 'url("' + tv.rows[r].items[c].img.replace(/"/g, '%22') + '")' });
       }
@@ -2080,7 +2144,7 @@
     // Hero: the selected card.
     var bg = it.img ? 'url("' + it.img.replace(/"/g, '%22') + '")' : 'none', back = it.bg || it.img;
     css(tv.heroBg, { 'background-image': back ? 'url("' + back.replace(/"/g, '%22') + '")' : 'none' });
-    var ah = window.innerHeight * 0.32, aw = row.wide ? ah * 16 / 9 : ah * 2 / 3;
+    var ah = window.innerHeight * 0.32, aw = (it.wide != null ? it.wide : row.wide) ? ah * 16 / 9 : ah * 2 / 3;
     css(tv.heroArt, { display: it.img ? 'block' : 'none', 'background-image': bg, height: Math.round(ah) + 'px', width: Math.round(aw) + 'px' });
     css(tv.heroText, { left: (it.img ? 5 + aw * 100 / window.innerWidth + 3 : 5) + 'vw' });
     tv.heroKicker.textContent = row.items.length > 1 ? row.title + '  ·  ' + (it.n || c + 1) + ' / ' + (row.total || row.items.length) : row.title;
@@ -2260,7 +2324,7 @@
   }
 
   function tvActivate(it) {
-    if (it.play) { kitPlay(); return; }
+    if (it.play) { kitStart(); return; }
     if (it.act) { it.act(it); return; }
     var a = it.a;
     // The site's own link first (single-page sites route it), the address second.
@@ -2461,6 +2525,11 @@
     if (tvWanted()) tvOpen(true);
     setInterval(function () {
       progWatch();
+      // The player made its video after the view opened: build the view again, now with Play.
+      if (tv && st.mode === 'tv' && !tv.hasPlayer && !tv.fav && !tv.pending && !tv.sp && !tv.modal && !tv.dd &&
+          !tv.searchInput && !tv.top && tv.r === 0 && kitPlayer()) {
+        tvOpen(true, true);
+      }
       if (location.href !== lastHref) { lastHref = location.href; tries = 0; }
       if (tv && tv.pending) {
         if (location.href === tv.pending) {              // no new page (yet)

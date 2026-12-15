@@ -160,8 +160,10 @@ def list_page(path, heading, items, page_no):
 
 
 def player(i):
-    return ('<div class="jwplayer"><div class="jw-wrapper"><div class="jw-media">'
-            '<video class="jw-video" src="/test/clip.mp4" controls width="640"></video></div></div></div>')
+    # Like JW Player: the video element appears only after the player script has set up (1.5 s).
+    return ('<div class="jwplayer"><div class="jw-wrapper"><div class="jw-media"></div></div></div>'
+            '<script>setTimeout(function () { document.querySelector(".jw-media").innerHTML ='
+            ' \'<video class="jw-video" src="/test/clip.mp4" controls width="640"></video>\'; }, 1500);</script>')
 
 
 def seasons(i):
@@ -187,7 +189,7 @@ def media_page(path, i, episode):
     else:
         if episode:
             name += ' · Season %s, Episode %s' % (episode[1], episode[3])
-        main = player(i)
+        main = player(i) + (seasons(i) if episode else '')    # episode pages keep the season list
     main = ('<span class="js-trailer-open" ytlink="aqz-KE-bpKQ">Trailer</span>'
             '<div class="moreless-content">%s is a %s title from %d. A quiet town keeps an old secret, and one '
             'stubborn person decides to follow the map that everyone else forgot, across the river and into the hills.'
