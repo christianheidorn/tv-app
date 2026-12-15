@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.6.0';
+  var VERSION = '2.7.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -1303,7 +1303,9 @@
       'border-radius': '.5vw', background: '#1b2130', 'font-size': '1.5vw', 'font-weight': 'bold', transition: 'transform .15s, box-shadow .15s'
     },
     pageCur: { background: '#4da3ff', color: '#0b0d12' },
-    empty: { position: 'absolute', top: '50vh', left: '5vw', color: '#8a93a6', 'font-size': '1.4vw' },
+    wait: { position: 'absolute', top: '56vh', left: '0', right: '0', 'text-align': 'center', color: '#8a93a6', 'font-size': '1.6vw' },
+    waitOver: { position: 'absolute', top: '0', left: '0', right: '0', bottom: '0', 'padding-top': '56vh', 'text-align': 'center',
+      background: 'rgba(11,13,18,.7)', color: '#cfd5e2', 'font-size': '1.6vw' },
     search: {
       position: 'absolute', top: '2.4vh', right: '5vw', width: '26vw', padding: '.6vw 1.2vw',
       'border-radius': '2vw', background: 'rgba(255,255,255,.12)', color: '#cfd5e2', 'font-size': '1.2vw',
@@ -1483,7 +1485,9 @@
   /* ----- Site layout -----
    * Some sites share one markup. The TV view reads it directly:
    *   menu:   ul.navbar-nav > li > a.nav-link, submenus in div.dropdown-menu (a.nav-link)
-   *   media:  div.contentList > div.cflip[data-href] with .cardthumb img (portrait poster),
+   *   media:  div.contentList (home pages: contentListR recommended, contentListE newest episodes,
+   *           contentListT newest TV shows, contentListM newest movies)
+   *           > div.cflip[data-href] with .cardthumb img (portrait poster),
    *           .card-badge.top span (year), .card-badge.bottom (rating), .card-footer (title)
    *   pages:  ul.pagination > li.page-item[data-p]; the page is <list URL>?page=N
    *   search: <site>/search/<term>
@@ -1538,7 +1542,19 @@
     return out;
   }
 
-  function kitList() { return document.querySelector('div.contentList div.cflip[data-href]'); }
+  var KIT_LISTS = { contentList: 'Results', contentListR: 'Recommended', contentListE: 'Newest episodes',
+    contentListT: 'Newest TV shows', contentListM: 'Newest movies' };
+  var KIT_LIST_SEL = Object.keys(KIT_LISTS).map(function (c) { return 'div.' + c; }).join(', ');
+  var KIT_CARD_SEL = Object.keys(KIT_LISTS).map(function (c) { return 'div.' + c + ' div.cflip[data-href]'; }).join(', ');
+
+  function kitList() { return document.querySelector(KIT_CARD_SEL); }
+
+  // The default title of a media list: by its class.
+  function listName(el) {
+    var cs = (el.className || '').split(/\s+/);
+    for (var i = 0; i < cs.length; i++) if (KIT_LISTS.hasOwnProperty(cs[i])) return KIT_LISTS[cs[i]];
+    return 'Results';
+  }
 
   // Media page with a video (JW Player): its video element.
   function kitPlayer() { return document.querySelector('video.jw-video'); }
@@ -1578,7 +1594,9 @@
       var t = txt(trs[j].querySelector('.epTitle')) || 'Episode ' + num;
       if (!bySeason[s]) { bySeason[s] = { title: 'Season ' + s, items: [], wide: true }; rows.push(bySeason[s]); }
       bySeason[s].items.push({ href: base + '/season/' + encodeURIComponent(s) + '/episode/' + encodeURIComponent(e),
-        img: imgSrc(trs[j].querySelector('img.watch-episode-thumb')), bg: covers[s] || '', title: t,
+        img: imgSrc(trs[j].querySelector('img.watch-episode-thumb')).replace(/\/t\/p\/w(\d+)\//, function (m, w) {
+          return Number(w) < 300 ? '/t/p/w300/' : m;
+        }), bg: covers[s] || '', title: t,
         label: num + '.  ' + t, sub: show, wide: true });
     }
     for (var r = 0; r < rows.length; r++) rows[r].count = rows[r].items.length + ' episodes';
@@ -1623,7 +1641,7 @@
 
   // Rows from the media lists. One list (results) is a grid; several lists (a home page) are one row each.
   function kitRows() {
-    var lists = document.querySelectorAll('div.contentList'), found = [];
+    var lists = document.querySelectorAll(KIT_LIST_SEL), found = [];
     for (var l = 0; l < lists.length; l++) {
       var cs = lists[l].querySelectorAll('div.cflip[data-href]'), items = [];
       for (var i = 0; i < cs.length; i++) {
@@ -1634,7 +1652,8 @@
           year: txt(c.querySelector('.card-badge.top span') || c.querySelector('.card-badge.top')),
           rating: txt(c.querySelector('.card-badge.bottom')), media: true, wide: false });
       }
-      if (items.length) found.push({ title: headingBefore(lists[l]) || 'Results', items: items });
+      var name = listName(lists[l]);
+      if (items.length) found.push({ title: name !== 'Results' ? name : headingBefore(lists[l]) || name, items: items });
     }
     var player = kitPlayer(), eps = kitEpisodes().length;
     var show = player || eps ? kitTitle() : '', seasons = eps ? kitSeasons(show) : [];
@@ -1667,23 +1686,35 @@
     return rows;
   }
 
-  function tvOpen(quiet) {
+  // Actions for a page without cards.
+  function pageActions() {
+    var out = [];
+    if (kitPlayer() || mainVideo()) out.push({ act: kitPlay, label: '▶  Play video', title: 'Play the video', sub: 'Full screen' });
+    out.push({ act: function () { tvClose(); openLinks(); }, label: 'Links', title: 'Links on this page', sub: 'All links of the page in a list' });
+    out.push({ act: function () { tvClose(); openVideos(); }, label: 'Videos', title: 'Find videos', sub: 'Players and stream addresses on this page' });
+    out.push({ act: tvDismiss, label: 'Show page', title: 'Show the page', sub: 'Close the TV view and use the cursor (Back does the same)' });
+    out.push({ act: goPortal, label: 'Home', title: 'TV Browser home', sub: 'Your recent sites and bookmarks' });
+    return out;
+  }
+
+  // quiet: opened automatically (no message). empty: open even without cards.
+  function tvOpen(quiet, empty) {
     var rows = kitRows(), nav = kitNav();
     if (!rows) {
       var cards = findCards();
       rows = cards.length >= 2 ? buildRows(cards) : [];
     }
-    // Without cards the view opens only on request, and only for its menu bar.
-    if (!rows.length && (quiet || !nav.length)) {
-      if (!quiet) toast('No cards with pictures found on this page. Try "Links on this page".');
-      return false;
+    // Nothing to show: a quiet (automatic) open waits for the page, unless it waited long enough.
+    if (!rows.length) {
+      if (quiet && !empty) return false;
+      rows = [{ title: 'This page', count: '', items: pageActions() }];
     }
     closePanel(true);
     tvClose(true);
     var pv = kitPlayer();                        // the view covers the player: pause it
     if (pv && !pv.paused) try { pv.pause(); } catch (e) { /* ignore */ }
     var searchUrl = nav.length && (kitList() || isKitSite()) ? location.protocol + '//' + location.host + '/search/' : '';
-    tv = { rows: rows, r: 0, c: [], tx: [], nav: nav, top: !rows.length, ti: 0, navTx: 0,
+    tv = { rows: rows, r: 0, c: [], tx: [], nav: nav, top: false, ti: 0, navTx: 0,
       searchUrl: searchUrl, search: searchUrl ? null : findSearch(), dd: null };
     for (var i = 0; i < rows.length; i++) {
       var c0 = 0;
@@ -1730,7 +1761,7 @@
       var list = [];
       for (var c = 0; c < rows[r].items.length; c++) {
         var it = rows[r].items[c], card;
-        if (it.page || it.play) {
+        if (it.page || it.play || it.act) {
           card = mk('div', TVS.pageCard, it.label);
           if (it.on) css(card, TVS.pageCur);
         } else {
@@ -1758,7 +1789,6 @@
     }
     rowsEl.appendChild(tv.rowsIn);
     box.appendChild(rowsEl);
-    if (!rows.length) box.appendChild(mk('div', TVS.empty, 'No lists on this page. Choose a menu item above.'));
 
     tv.navWrap = mk('div', TVS.navWrap);
     tv.navTrack = mk('div', TVS.navTrack);
@@ -1778,6 +1808,13 @@
     box.appendChild(mk('div', TVS.keys, 'Arrows: move · Up: site menu · OK: open · Red: menu · Back: close'));
     tv.el = box;
     document.documentElement.appendChild(box);
+    tvCoverOff();
+    tvShownHref = location.href;
+    try {
+      sessionStorage.setItem(TV_AUTO, '1');
+      sessionStorage.setItem(TV_BAR, JSON.stringify({ brand: tv.navTrack.firstChild.textContent, search: !!tv.searchEl,
+        items: Array.prototype.map.call(tv.navEls, function (e) { return e.textContent; }) }));
+    } catch (e) { /* ignore */ }
     lockScroll(true);
     setMode('tv');
     tvShow();
@@ -1839,14 +1876,6 @@
 
   function tvShow() {
     tvShowTop();
-    if (!tv.rows.length) {
-      css(tv.heroArt, { display: 'none' });
-      css(tv.heroText, { left: '5vw' });
-      tv.heroKicker.textContent = 'Site menu';
-      tv.heroTitle.textContent = cleanText(document.title) || location.hostname;
-      tv.heroSub.textContent = shortUrl(location.href);
-      return;
-    }
     var r = tv.r, c = tv.c[r], row = tv.rows[r], it = row.items[c];
     for (var i = 0; i < tv.cardEls.length; i++) {
       for (var j = 0; j < tv.cardEls[i].length; j++) {
@@ -1881,19 +1910,40 @@
     tvPaint();
   }
 
+  // Navigation from the view: the view stays, with "Loading…", until the next page shows its own.
   function tvGo(href) {
-    try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
-    tvClose();
+    tvLoading();
     location.href = href;
+  }
+
+  function tvLoading() {
+    if (!tv) return;
+    tv.pending = location.href;
+    tv.waited = 0;
+    if (!tv.loadEl) { tv.loadEl = mk('div', TVS.waitOver, 'Loading…'); tv.el.appendChild(tv.loadEl); }
+  }
+
+  function tvLoadingOff() {
+    if (!tv) return;
+    tv.pending = null;
+    if (tv.loadEl && tv.loadEl.parentNode) tv.loadEl.parentNode.removeChild(tv.loadEl);
+    tv.loadEl = null;
+  }
+
+  // Back (or "Show page"): leave the TV view. It stays closed on this page and the next pages.
+  function tvDismiss() {
+    tvDismissed = location.href;
+    try { sessionStorage.removeItem(TV_AUTO); } catch (e) { /* ignore */ }
+    tvClose();
   }
 
   function tvActivate(it) {
     if (it.play) { kitPlay(); return; }
+    if (it.act) { it.act(); return; }
     var a = it.a;
     // The site's own link first (single-page sites route it), the address second.
     if (a && document.documentElement.contains(a) && (a.target || '').toLowerCase() !== '_blank') {
-      try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
-      tvClose();
+      tvLoading();
       try { a.click(); return; } catch (e) { /* fall through */ }
     }
     tvGo(it.href);
@@ -1959,8 +2009,8 @@
     var site = tv.search;
     if (!q || !(site || tv.searchUrl)) { tvSearchCancel(); return; }
     if (tv.searchUrl) { tvGo(tv.searchUrl + encodeURIComponent(q)); return; }
-    try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
-    tvClose();
+    tvSearchCancel();
+    tvLoading();
     try { site.focus(); } catch (e) { /* ignore */ }
     setValue(site, q);
     var before = location.href;
@@ -2050,9 +2100,7 @@
       case K.BACK:
         if (tv.searchInput) { tvSearchCancel(); return; }
         if (tv.dd) { tvDdClose(); tvShow(); return; }
-        tvDismissed = location.href;
-        try { sessionStorage.removeItem(TV_AUTO); } catch (e) { /* ignore */ }
-        tvClose();
+        tvDismiss();
         return;
       case K.RED: tvClose(); openMenu(); return;
       case K.GREEN: tvClose(); openVideos(); return;
@@ -2061,23 +2109,75 @@
     if (tv.top) tvTopKey(k); else tvRowKey(k);
   }
 
-  // After OK in the TV view the next page opens in the TV view too, when it has cards.
-  // Sites with the site layout (see kitRows) open it on each page with a media list, a
-  // season list or a video (Play, then the seasons and similar media).
-  // Single-page sites change the content without a new page: watch the address.
+  /* The TV view stays on until Back closes it: while it is open, each next page of the
+   * site opens in it too (sessionStorage TV_AUTO). Pages of the site layout (see kitRows)
+   * open it by themselves. A new page shows a cover with the menu bar and "Loading…" from
+   * its first moment, so the site does not show between two pages.
+   * Single-page sites change the content without a new page: watch the address. */
+  function tvWanted() {
+    if (tvDismissed === location.href) return false;
+    var on = false;
+    try { on = sessionStorage.getItem(TV_AUTO) === '1'; } catch (e) { /* ignore */ }
+    return on || kitPage();
+  }
+
   function tvAutoWatch() {
-    var lastHref = '', tries = 0;
+    var lastHref = location.href, tries = 0;
+    if (tvWanted()) tvOpen(true);
     setInterval(function () {
-      var on = false;
-      var kp = kitPage();
-      if (kp || isKitSite()) on = kp && tvDismissed !== location.href;
-      else try { on = sessionStorage.getItem(TV_AUTO) === '1'; } catch (e) { /* ignore */ }
-      if (!on || st.mode !== 'none') { lastHref = location.href; tries = 0; return; }
       if (location.href !== lastHref) { lastHref = location.href; tries = 0; }
-      if (tries > 8) return;                     // no cards here (a video page): wait for the next page
+      if (tv && tv.pending) {
+        if (location.href === tv.pending) {              // no new page (yet)
+          if (++tv.waited > 12) tvLoadingOff();
+          return;
+        }
+      } else if (st.mode !== 'none' || !tvWanted()) {
+        tries = 0;
+        if (tvCover && !tvWanted()) tvCoverOff();
+        return;
+      }
       tries++;
-      if (tries >= 2) tvOpen(true);
+      // After ~3 s (or at once when this page had the view already): the view for a page without cards.
+      tvOpen(true, tries >= 4 || tvShownHref === location.href);
     }, 700);
+  }
+
+  var tvCover = null;
+  var tvShownHref = '';              // the page that had the view last
+  var TV_BAR = 'tvb.tvbar';          // sessionStorage: the menu bar of the last view, for the cover
+
+  function tvCoverEarly() {
+    var on = false;
+    try { on = sessionStorage.getItem(TV_AUTO) === '1'; } catch (e) { /* ignore */ }
+    if (!on) return;
+    if (document.documentElement) { tvCoverOn(); return; }
+    var mo = new MutationObserver(function () {
+      if (!document.documentElement) return;
+      mo.disconnect();
+      tvCoverOn();
+    });
+    mo.observe(document, { childList: true });
+  }
+
+  function tvCoverOn() {
+    if (tvCover) return;
+    var bar = {};
+    try { bar = JSON.parse(sessionStorage.getItem(TV_BAR)) || {}; } catch (e) { /* ignore */ }
+    var box = mk('div', TVS.box), wrap = mk('div', TVS.navWrap), track = mk('div', TVS.navTrack);
+    track.appendChild(mk('span', TVS.brand, bar.brand || location.hostname.replace(/^www\./, '')));
+    var items = bar.items || [];
+    for (var i = 0; i < items.length; i++) track.appendChild(mk('span', TVS.navItem, items[i]));
+    wrap.appendChild(track);
+    box.appendChild(wrap);
+    if (bar.search) box.appendChild(mk('div', TVS.search, '⌕  Search this site'));
+    box.appendChild(mk('div', TVS.wait, 'Loading…'));
+    document.documentElement.appendChild(box);
+    tvCover = box;
+  }
+
+  function tvCoverOff() {
+    if (tvCover && tvCover.parentNode) tvCover.parentNode.removeChild(tvCover);
+    tvCover = null;
   }
 
   function score(v) { return (v.playing ? 1e9 : 0) + v.w * v.h; }
@@ -2226,6 +2326,7 @@
   function init() {
     isPortal = !!document.querySelector('meta[name="tvb-portal"]');
     if (isPortal) {
+      tvCoverOff();
       // The portal handles its own keys. Stop the capture handlers.
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUpPress, true);
@@ -2239,6 +2340,7 @@
     cy = Math.round(window.innerHeight / 2);
     placeCursor();
     setMode('none');
+    if (tvCover) css(cursorEl, { display: 'none' });  // the TV view comes next
     setTimeout(patchHoverRules, 500);          // prepare the :hover copies early
     tvAutoWatch();
     setInterval(function () { broadcast({ type: 'state', st: { mode: st.mode, cursor: st.cursor } }); }, 2000);
@@ -2252,6 +2354,7 @@
     if (!seen) toast('TV Browser · Red: menu · Green: videos · Blue: full screen · Yellow: home', 5000);
   }
 
+  tvCoverEarly();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

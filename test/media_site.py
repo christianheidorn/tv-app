@@ -9,10 +9,10 @@ Routes: /  /movies/<genre>  /series/<genre>  /top  /search/<term>
         /watch/<id>/<slug>/season/<s>/episode/<e>
 Media pages with a video use a JW Player-like video.jw-video. All media pages
 show similar titles. Lists have 24 cards per page and take ?page=N.
-/poster/<id>.svg draws a poster, /still/<id>.svg an episode picture.
+/poster/<id>.svg draws a poster, /t/p/w<size>/<id>.jpg an episode picture of that width.
 /dist/ and /test/ serve the project files (the module script, the test clip).
 """
-import html, http.server, os, sys, urllib.parse
+import html, http.server, os, re, sys, urllib.parse
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 W1 = ['Quiet', 'Glass', 'Northern', 'Paper', 'Silver', 'Hidden', 'Last', 'Electric', 'Salt', 'Winter', 'Golden', 'Lost']
@@ -61,13 +61,16 @@ def is_series(i):
 EPISODE_WORDS = ['Pilot', 'Arrival', 'The Map', 'Low Tide', 'Signals', 'Crossing', 'Old Friends', 'The Storm', 'Return', 'Finale']
 
 
-def still(i):
+def still(i, width):
+    # Labeled with the requested width (like TMDB's w45, w300), so the screenshots show which size loaded.
     hue = (i * 29) % 360
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">'
-            '<rect width="640" height="360" fill="hsl(%d,45%%,30%%)"/>'
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 640 360">'
+            % (width, width * 9 // 16) +
+            '<rect width="640" height="360" fill="hsl(%d,45%%,30%%)" opacity=".9"/>'
             '<rect y="240" width="640" height="120" fill="hsl(%d,40%%,18%%)"/>'
-            '<circle cx="%d" cy="130" r="%d" fill="hsl(%d,80%%,70%%)" opacity=".7"/></svg>'
-            % (hue, (hue + 40) % 360, 120 + i * 37 % 400, 30 + i % 50, (hue + 180) % 360))
+            '<circle cx="%d" cy="130" r="%d" fill="hsl(%d,80%%,70%%)" opacity=".7"/>'
+            '<text x="24" y="70" font-size="56" font-family="sans-serif" fill="#fff">w%d</text></svg>'
+            % (hue, (hue + 40) % 360, 120 + i * 37 % 400, 30 + i % 50, (hue + 180) % 360, width))
 
 
 def card(i):
@@ -78,8 +81,8 @@ def card(i):
             '<div class="card-footer">%s</div></div></div>' % (i, slug(i), i, year(i), rating(i), html.escape(title(i))))
 
 
-def content_list(items):
-    return '<div class="contentList">%s</div>' % ''.join(card(i) for i in items)
+def content_list(items, cls='contentList'):
+    return '<div class="%s">%s</div>' % (cls, ''.join(card(i) for i in items))
 
 
 def pagination(page, pages):
@@ -158,7 +161,7 @@ def seasons(i):
     for s in range(1, 2 + (i // 3) % 3):
         rows = ''.join(
             '<tr class="rowclick eplist" data-pes="%d" data-pep="%d"><th scope="row">%d</th>'
-            '<td><img class="watch-episode-thumb" src="/still/%d.svg" alt=""></td>'
+            '<td><img class="watch-episode-thumb" src="/t/p/w45/%d.jpg" alt=""></td>'
             '<td><div class="epTitle">%s</div><small>%d min</small></td></tr>'
             % (s, e, e, i * 100 + s * 10 + e, EPISODE_WORDS[(e - 1 + s) % 10], 40 + e % 15) for e in range(1, 9 + s))
         out.append('<div class="section-watch-season"><div class="season-head">'
@@ -185,8 +188,9 @@ def route(path, query):
     page_no = int((query.get('page') or ['1'])[0] or 1)
     parts = [urllib.parse.unquote(p) for p in path.strip('/').split('/')] if path != '/' else []
     if not parts:
-        body = ''.join('<h2>%s</h2>%s' % (h, content_list(ids(k)[:14])) for h, k in
-                       [('Trending now', 'trend'), ('New releases', 'new'), ('Because you watched The Salt Atlas', 'salt')])
+        body = ''.join('<section><h2>%s</h2>%s</section>' % (h, content_list(ids(k)[:14], c)) for h, k, c in
+                       [('Recommended for you', 'trend', 'contentListR'), ('Latest episodes', 'new', 'contentListE'),
+                        ('New TV shows', 'salt', 'contentListT'), ('New movies', 'mov', 'contentListM')])
         return page(path, 'Home', body)
     if parts[0] in ('movies', 'series') and len(parts) == 2:
         return list_page(path, '%s: %s' % (parts[0].title(), parts[1].title()), ids(parts[1]), page_no)
@@ -209,8 +213,9 @@ class H(http.server.SimpleHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         if u.path.startswith(('/dist/', '/test/')):
             return super().do_GET()
-        if u.path.startswith('/still/') and u.path.endswith('.svg'):
-            return self.reply(still(int(u.path[7:-4] or 0)), 'image/svg+xml')
+        m = re.match(r'^/t/p/w(\d+)/(\d+)\.jpg$', u.path)
+        if m:
+            return self.reply(still(int(m.group(2)), int(m.group(1))), 'image/svg+xml')
         if u.path.startswith('/poster/') and u.path.endswith('.svg'):
             return self.reply(poster(int(u.path[8:-4] or 0)), 'image/svg+xml')
         doc = route(u.path, urllib.parse.parse_qs(u.query))
