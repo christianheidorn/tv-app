@@ -12,6 +12,7 @@ TV Browser is a **TizenBrew module**. TizenBrew is an open-source tool for Samsu
 | **Recent sites** | The home screen keeps the last 12 sites that you opened. When you push Yellow on a site, that page goes to the top of the list with its title. |
 | **Remote cursor** | The arrows move a cursor. OK clicks. The page scrolls when the cursor touches an edge. Clicks also work in embedded frames from other sites. |
 | **Hover** | The cursor sends the full set of mouse and pointer events (also `mouseenter`, `mouseleave`, `pointerenter`, `pointermove`). It also emulates the CSS states `:hover` and `:active` (see "Limits"). Sites often allow hover effects (menus, flip cards) only on devices with a mouse (`@media (hover: hover)`, `matchMedia`). The TV has no mouse, so the script changes these conditions to "mouse present". Red → **Hover check** shows the script version and what the emulation did on the current page. |
+| **TV view** | Red → **TV view of this page** shows the cards of the page (links with a picture) as a TV home screen: one row for each list on the page, the selected card large at the top, and the site's search field. The data comes from the page itself, with no rules for a site. OK opens the site's own link; the next page opens in the TV view again if it has cards. Back closes the view. |
 | **Link list** | Red → **Links on this page** lists all links of the page with their text, also the links in closed menus. Up/Down selects, Right or FF jumps 10 down, RW 10 up, OK opens the link. Use it when hover does not open a menu. |
 | **Video finder (Green)** | Shows all video players on the page, also the players in embedded frames. It also shows the stream addresses (`.m3u8`, `.mpd`, `.mp4`, `.webm`) that the page loads. This includes streams that a player makes with JavaScript. |
 | **Full screen (Blue)** | Puts the largest video of the page in full screen, also when the video is in an embedded frame. |
@@ -27,7 +28,7 @@ TV Browser is a **TizenBrew module**. TizenBrew is an open-source tool for Samsu
 | Arrows | Move the cursor |
 | OK | Click at the cursor |
 | Back | Previous page. On the first page: home screen. |
-| **Red** | Menu: home, links on this page, find videos, full screen, save bookmark, back, reload, cursor on/off |
+| **Red** | Menu: home, TV view, links on this page, find videos, full screen, save bookmark, back, reload, cursor on/off |
 | **Green** | Video finder |
 | **Yellow** | Home screen |
 | **Blue** | Main video full screen |
@@ -170,6 +171,8 @@ python3 -m http.server 8081
 Run each command in its own terminal, in the project folder. Then open <http://localhost:8080/test/index.html>.
 
 <http://localhost:8080/test/csp.html> is the same test with a strict Content Security Policy (`style-src 'self'`) and hostile site CSS. The script sets all its styles through JavaScript (CSSOM), so the CSP does not block them, and the site CSS does not change them.
+
+<http://localhost:8080/test/catalog.html> tests the TV view: an invented catalog with a slider, poster lists, cards with the title next to the link, CSS background pictures, lazy pictures and a search form.
 
 <http://localhost:8080/test/links.html> tests the link list (closed menu, image-only card, duplicates, 150 more links).
 

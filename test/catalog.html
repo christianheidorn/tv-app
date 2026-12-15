@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Open Film Shelf (TV view test)</title>
+  <!-- A made-up video catalog with typical markup: a slider, poster lists,
+       cards with the title next to the link, lazy pictures and a search form.
+       All titles and pictures are invented and drawn by catalog.js. -->
+  <link rel="stylesheet" href="catalog.css">
+  <script src="../dist/userScript.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="catalog.html">Open Film Shelf</a>
+    <nav><a href="catalog.html?genre=films">Films</a> <a href="catalog.html?genre=series">Series</a> <a href="catalog.html?genre=docs">Docs</a></nav>
+    <form class="search" action="catalog.html" method="get">
+      <input type="search" name="q" placeholder="Search titles">
+      <button>Go</button>
+    </form>
+  </header>
+  <main id="main"></main>
+  <footer><a href="catalog.html?page=about">About</a> · <a href="catalog.html?page=help">Help</a></footer>
+  <script src="catalog.js"></script>
+</body>
+</html>

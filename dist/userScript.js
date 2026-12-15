@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.3.0';
+  var VERSION = '2.4.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -35,7 +35,7 @@
   var MEDIA_RE = /\.(m3u8|mpd|mp4|webm|m4v|mov)(\?|#|$)/i;
 
   // Shared state. In frames this is a copy that the top page sends.
-  var st = { mode: 'none', cursor: true };   // mode: none | menu | videos | links | fs
+  var st = { mode: 'none', cursor: true };   // mode: none | menu | videos | links | tv | fs
 
   /*
    * "This device has a mouse." A TV remote has no mouse, so the TV reports
@@ -904,6 +904,12 @@
   function onKeyDown(e) {
     var k = normKey(e.keyCode);
     var ae = document.activeElement;
+    if (st.mode === 'tv' && tv && tv.searchInput && ae === tv.searchInput) {
+      if (k === K.ENTER || k === K.IME_DONE) { stop(e); tvSearchSend(); return; }
+      if (k === K.BACK || k === K.IME_CANCEL || k === K.DOWN) { stop(e); tvSearchCancel(); if (k === K.DOWN) tvMove(1, 0); return; }
+      if (!isColor(k)) return;                                       // typing
+    }
+    if (ae && ae.__tvbSynthetic) return;                             // our Enter for the site's search field
     if (st.mode === 'none' && isEditable(ae)) {
       if (k === K.IME_CANCEL || k === K.BACK) { ae.blur(); stop(e); return; }
       if ((k === K.UP || k === K.DOWN) && st.cursor) ae.blur();   // leave the field, move the cursor
@@ -985,7 +991,7 @@
 
   function setMode(mode) {
     st.mode = mode;
-    if (cursorEl) css(cursorEl, { display: mode === 'fs' || !st.cursor ? 'none' : 'block', transform: 'none' });
+    if (cursorEl) css(cursorEl, { display: mode === 'fs' || mode === 'tv' || !st.cursor ? 'none' : 'block', transform: 'none' });
     broadcast({ type: 'state', st: { mode: st.mode, cursor: st.cursor } });
   }
 
@@ -1141,6 +1147,7 @@
   function openMenu() {
     openPanel('menu', 'TV Browser', [
       { label: 'Home  (Yellow)', act: goPortal },
+      { label: 'TV view of this page', act: function () { tvOpen(); } },
       { label: 'Links on this page', act: openLinks },
       { label: 'Find videos  (Green)', act: openVideos },
       { label: 'Video full screen  (Blue)', act: function () { closePanel(); fsMain(); } },
@@ -1228,6 +1235,473 @@
     if (!list.length) list.push({ off: true, label: 'No links found on this page.' });
     openPanel('links', 'Links on this page (' + links.length + ')', list,
       'Up/Down: select · Right/FF: 10 down · RW: 10 up · OK: open · Back: close');
+  }
+
+  /* ----- TV view -----
+   * A streaming-style home screen made from the page under it: the script
+   * finds the cards (links with a picture), groups them into rows by their
+   * list on the page, and shows them large. OK opens the site's own link.
+   * No site rules: it works on each page that shows a list of cards.
+   */
+  var tv = null;
+  var TV_AUTO = 'tvb.tvview';        // sessionStorage: open the view again on the next page
+
+  var TVS = {
+    box: {
+      position: 'fixed', top: '0', left: '0', width: '100vw', height: '100vh', 'z-index': Z,
+      background: '#0b0d12', color: '#fff', 'font-family': FONT, 'font-size': '1.3vw',
+      'line-height': '1.3', overflow: 'hidden'
+    },
+    hero: { position: 'absolute', top: '0', left: '0', right: '0', height: '46vh', overflow: 'hidden' },
+    heroBg: {
+      position: 'absolute', top: '-3vw', left: '-3vw', right: '-3vw', bottom: '-3vw',
+      'background-size': 'cover', 'background-position': 'center 25%', 'background-repeat': 'no-repeat', filter: 'blur(.8vw) brightness(.45)',
+      transition: 'background-image .3s'
+    },
+    heroShade: {
+      position: 'absolute', top: '0', left: '0', right: '0', bottom: '0',
+      background: 'linear-gradient(90deg, rgba(11,13,18,.95) 0%, rgba(11,13,18,.55) 45%, rgba(11,13,18,0) 75%), linear-gradient(0deg, #0b0d12 0%, rgba(11,13,18,0) 45%)'
+    },
+    heroArt: {
+      position: 'absolute', left: '5vw', top: '6vh', 'border-radius': '.6vw', 'background-size': 'cover',
+      'background-position': 'center', 'background-repeat': 'no-repeat', 'box-shadow': '0 1vw 3vw rgba(0,0,0,.7)', 'background-color': '#1b2130'
+    },
+    heroText: { position: 'absolute', top: '9vh', right: '8vw' },
+    heroKicker: { color: '#4da3ff', 'font-size': '1.1vw', 'font-weight': 'bold', 'letter-spacing': '.15vw', 'text-transform': 'uppercase' },
+    heroTitle: { 'font-size': '3.2vw', 'font-weight': 'bold', 'line-height': '1.1', margin: '.8vw 0 1vw', 'max-height': '7.2vw', overflow: 'hidden' },
+    heroSub: { color: '#b8bfcc', 'font-size': '1.2vw', 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' },
+    heroKeys: { 'margin-top': '1.6vw' },
+    pill: {
+      display: 'inline-block', padding: '.7vw 1.6vw', 'border-radius': '.4vw', 'margin-right': '.8vw',
+      background: 'rgba(255,255,255,.16)', color: '#fff', 'font-size': '1.2vw', 'font-weight': 'bold'
+    },
+    pillMain: { background: '#fff', color: '#0b0d12' },
+    brand: { position: 'absolute', top: '3vh', left: '5vw', 'font-size': '1.2vw', color: '#8a93a6' },
+    search: {
+      position: 'absolute', top: '2.4vh', right: '5vw', width: '26vw', padding: '.6vw 1.2vw',
+      'border-radius': '2vw', background: 'rgba(255,255,255,.12)', color: '#cfd5e2', 'font-size': '1.2vw',
+      border: '.15vw solid transparent'
+    },
+    searchOn: { border: '.15vw solid #fff', background: 'rgba(255,255,255,.22)', color: '#fff' },
+    input: {
+      display: 'inline-block', width: '100%', background: 'transparent', border: '0', outline: 'none',
+      color: '#fff', 'font-size': '1.2vw', 'font-family': FONT
+    },
+    rows: { position: 'absolute', top: '44vh', left: '0', right: '0', bottom: '0', overflow: 'hidden' },
+    rowsIn: { transition: 'transform .25s' },
+    row: { height: '27vh', 'padding-left': '5vw' },
+    rowTitle: { 'font-size': '1.5vw', 'font-weight': 'bold', margin: '0 0 1vh', color: '#e8eaf0', 'white-space': 'nowrap' },
+    rowCount: { display: 'inline', color: '#8a93a6', 'font-weight': 'normal', 'font-size': '1.1vw', 'margin-left': '.8vw' },
+    track: { 'white-space': 'nowrap', transition: 'transform .25s', height: '22vh' },
+    card: {
+      display: 'inline-block', 'vertical-align': 'top', position: 'relative', height: '20vh',
+      'margin-right': '1vw', 'border-radius': '.5vw', overflow: 'hidden', 'background-color': '#1b2130',
+      'background-size': 'cover', 'background-position': 'center', 'background-repeat': 'no-repeat', transition: 'transform .15s, box-shadow .15s'
+    },
+    cardOn: { transform: 'scale(1.08)', 'box-shadow': '0 0 0 .25vw #fff, 0 .8vw 2vw rgba(0,0,0,.8)', 'z-index': '2' },
+    cardLabel: {
+      position: 'absolute', left: '0', right: '0', bottom: '0', padding: '2vw .7vw .6vw',
+      background: 'linear-gradient(transparent, rgba(0,0,0,.85))', 'font-size': '1vw', 'white-space': 'normal',
+      'max-height': '5vw', overflow: 'hidden'
+    },
+    keys: { position: 'absolute', bottom: '2vh', right: '5vw', color: '#8a93a6', 'font-size': '1vw' }
+  };
+
+  function goodUrl(u) {
+    if (!u) return '';
+    u = String(u).replace(/^\s+|\s+$/g, '');
+    if (/^data:/i.test(u)) return u.length > 300 ? u : '';   // skip 1x1 placeholders
+    if (/^(https?:)?\/\//i.test(u) || /^[\/.\w]/.test(u)) return absUrl(u);
+    return '';
+  }
+
+  function firstOfSrcset(v) { return v ? v.split(',')[0].replace(/^\s+/, '').split(' ')[0] : ''; }
+
+  function bgUrl(el) {
+    var b = '';
+    try { b = getComputedStyle(el).backgroundImage || ''; } catch (e) { return ''; }
+    var m = /url\((?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^)]*))\)/.exec(b);
+    return m ? goodUrl(m[1] || m[2] || m[3]) : '';
+  }
+
+  // The picture of a card: <img> (also lazy ones), <picture>/<source>, or a CSS background.
+  function imageOf(root) {
+    var im = root.tagName === 'IMG' ? root : root.querySelector('img');
+    if (im) {
+      var c = [im.getAttribute('data-src'), im.getAttribute('data-lazy-src'), im.getAttribute('data-original'),
+        im.getAttribute('data-lazy'), firstOfSrcset(im.getAttribute('data-srcset')), im.currentSrc, im.getAttribute('src')];
+      for (var i = 0; i < c.length; i++) { var u = goodUrl(c[i]); if (u) return { url: u, el: im }; }
+    }
+    var src = root.querySelector('source[srcset]');
+    if (src) { var s = goodUrl(firstOfSrcset(src.getAttribute('srcset'))); if (s) return { url: s, el: src }; }
+    var els = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*'), 0, 12));
+    for (var j = 0; j < els.length; j++) { var bu = bgUrl(els[j]); if (bu) return { url: bu, el: els[j] }; }
+    return null;
+  }
+
+  function cleanText(t) {
+    t = (t || '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
+    return t.length > 80 ? t.slice(0, 79) + '…' : t;
+  }
+
+  function cardTitle(a, box, img) {
+    var t = '';
+    var h = box.querySelector('h1,h2,h3,h4,h5,h6,[class*="title"],[class*="name"]');
+    if (h) t = cleanText(h.textContent);
+    if (!t) t = cleanText(a.getAttribute('aria-label') || a.getAttribute('title'));
+    if (!t) t = cleanText(a.textContent);
+    if (!t && img && img.el.getAttribute) t = cleanText(img.el.getAttribute('alt') || img.el.getAttribute('title'));
+    if (!t && box !== a) t = cleanText(box.textContent);
+    return t;
+  }
+
+  // One card per link address. The "box" is the card element: the link, or its parent
+  // when the picture or the title is next to the link (image and title in one card).
+  function findCards() {
+    var as = document.querySelectorAll('a[href]');
+    var here = location.href.split('#')[0], byHref = {}, out = [];
+    for (var i = 0; i < as.length; i++) {
+      var a = as[i], href = a.href;
+      if (!/^https?:/i.test(href) || href.split('#')[0] === here) continue;
+      if (panel && panel.contains(a)) continue;
+      var r = a.getBoundingClientRect();
+      if (!r.width && !r.height && !a.getClientRects().length) continue;     // display: none
+      var box = a, img = imageOf(a);
+      for (var up = 0; !img && up < 2 && box.parentNode && box.parentNode.nodeType === 1; up++) {
+        var p = box.parentNode;
+        if (p.querySelectorAll('a[href]').length > 3) break;                 // a list, not a card
+        box = p;
+        img = imageOf(p);
+      }
+      if (!img) continue;
+      var key = href.split('#')[0];
+      if (byHref.hasOwnProperty(key)) {
+        var old = out[byHref[key]];
+        if (!old.title) old.title = cardTitle(a, box, img);
+        continue;
+      }
+      var title = cardTitle(a, box, img);
+      // Title next to the link: look in the card around it (one link only).
+      for (var up2 = 0, q = box; !title && up2 < 2 && q.parentNode && q.parentNode.nodeType === 1; up2++) {
+        q = q.parentNode;
+        if (q.querySelectorAll('a[href]').length > 1) break;
+        title = cardTitle(a, q, img);
+      }
+      var iw = img.el.naturalWidth || img.el.offsetWidth || 0, ih = img.el.naturalHeight || img.el.offsetHeight || 0;
+      byHref[key] = out.length;
+      out.push({ a: a, box: box, href: href, img: img.url, title: title,
+        wide: iw && ih ? iw > ih * 1.15 : null, area: (r.width || 0) * (r.height || 0) });
+    }
+    return out;
+  }
+
+  function headingBefore(el) {
+    var re = /^H[1-6]$/;
+    for (var lv = 0; el && lv < 4; lv++, el = el.parentNode) {
+      if (!el || el.nodeType !== 1) break;
+      var lab = el.getAttribute('aria-label');
+      if (lab && lv > 0) return cleanText(lab);
+      for (var s = el.previousElementSibling, n = 0; s && n < 3; s = s.previousElementSibling, n++) {
+        var h = re.test(s.tagName) ? s : s.querySelector('h1,h2,h3,h4,h5,h6');
+        if (h && cleanText(h.textContent)) return cleanText(h.textContent);
+        if (/title|heading|header/i.test(s.className || '') && cleanText(s.textContent).length < 60 && cleanText(s.textContent)) return cleanText(s.textContent);
+      }
+    }
+    return '';
+  }
+
+  // Rows: the cards that share the nearest list element (ul, grid, carousel) form one row.
+  function buildRows(cards) {
+    var gen = ++buildRows.gen, i, el, lv;
+    for (i = 0; i < cards.length; i++) {
+      for (el = cards[i].box.parentNode, lv = 0; el && el.nodeType === 1 && lv < 10; el = el.parentNode, lv++) {
+        if (el.__tvbGen !== gen) { el.__tvbGen = gen; el.__tvbCnt = 0; }
+        el.__tvbCnt++;
+      }
+    }
+    var rows = [], byEl = [], rest = [];
+    for (i = 0; i < cards.length; i++) {
+      var box = null;
+      for (el = cards[i].box.parentNode, lv = 0; el && el.nodeType === 1 && lv < 10; el = el.parentNode, lv++) {
+        if (el.__tvbCnt >= 3) { box = el; break; }
+      }
+      if (!box || box === document.body || box === document.documentElement) { rest.push(cards[i]); continue; }
+      var k = byEl.indexOf(box);
+      if (k < 0) { byEl.push(box); rows.push({ title: headingBefore(box), items: [] }); k = rows.length - 1; }
+      rows[k].items.push(cards[i]);
+    }
+    if (rest.length) rows.push({ title: '', items: rest });
+    for (i = 0; i < rows.length; i++) {
+      if (!rows[i].title) rows[i].title = i === rows.length - 1 && rest.length ? 'More on this page' : 'On this page';
+      var w = 0, t = 0;
+      for (var j = 0; j < rows[i].items.length; j++) if (rows[i].items[j].wide !== null) { t++; if (rows[i].items[j].wide) w++; }
+      rows[i].wide = t ? w * 2 > t : false;
+    }
+    return rows;
+  }
+  buildRows.gen = 0;
+
+  function findSearch() {
+    var ins = document.querySelectorAll('input');
+    for (var i = 0; i < ins.length; i++) {
+      var x = ins[i], ty = (x.type || '').toLowerCase();
+      if (ty !== 'search' && ty !== 'text') continue;
+      var hint = ((x.name || '') + ' ' + (x.id || '') + ' ' + (x.placeholder || '') + ' ' +
+        (x.getAttribute('aria-label') || '') + ' ' + (x.className || '')).toLowerCase();
+      if (ty === 'search' || /search|suche|query|\bq\b|^q |^s /.test(hint)) return x;
+    }
+    return null;
+  }
+
+  function tvOpen(quiet) {
+    var cards = findCards();
+    if (cards.length < 2) {
+      if (!quiet) toast('No cards with pictures found on this page. Try "Links on this page".');
+      return false;
+    }
+    closePanel(true);
+    tvClose(true);
+    var rows = buildRows(cards);
+    tv = { rows: rows, r: 0, c: [], tx: [], search: findSearch(), inSearch: false, painted: {} };
+    for (var i = 0; i < rows.length; i++) { tv.c.push(0); tv.tx.push(0); }
+
+    var box = mk('div', TVS.box);
+    var hero = mk('div', TVS.hero);
+    tv.heroBg = mk('div', TVS.heroBg);
+    hero.appendChild(tv.heroBg);
+    hero.appendChild(mk('div', TVS.heroShade));
+    tv.heroArt = mk('div', TVS.heroArt);
+    hero.appendChild(tv.heroArt);
+    tv.heroText = mk('div', TVS.heroText);
+    tv.heroKicker = mk('div', TVS.heroKicker);
+    tv.heroTitle = mk('div', TVS.heroTitle);
+    tv.heroSub = mk('div', TVS.heroSub);
+    var keys = mk('div', TVS.heroKeys);
+    var p1 = mk('span', TVS.pill, '▶  OK  Open');
+    css(p1, TVS.pillMain);
+    keys.appendChild(p1);
+    keys.appendChild(mk('span', TVS.pill, 'Back  Close view'));
+    tv.heroText.appendChild(tv.heroKicker);
+    tv.heroText.appendChild(tv.heroTitle);
+    tv.heroText.appendChild(tv.heroSub);
+    tv.heroText.appendChild(keys);
+    hero.appendChild(tv.heroText);
+    hero.appendChild(mk('div', TVS.brand, 'TV view · ' + location.hostname.replace(/^www\./, '')));
+    if (tv.search) {
+      tv.searchEl = mk('div', TVS.search, '⌕  Search this site');
+      hero.appendChild(tv.searchEl);
+    }
+    box.appendChild(hero);
+
+    var rowsEl = mk('div', TVS.rows);
+    tv.rowsIn = mk('div', TVS.rowsIn);
+    tv.rowEls = [];
+    tv.cardEls = [];
+    var cardH = 20 * window.innerHeight / 100;
+    for (var r = 0; r < rows.length; r++) {
+      var rowEl = mk('div', TVS.row);
+      var title = mk('div', TVS.rowTitle, rows[r].title);
+      title.appendChild(mk('span', TVS.rowCount, String(rows[r].items.length)));
+      rowEl.appendChild(title);
+      var track = mk('div', TVS.track);
+      var list = [];
+      for (var c = 0; c < rows[r].items.length; c++) {
+        var it = rows[r].items[c];
+        var card = mk('div', TVS.card);
+        css(card, { width: Math.round(rows[r].wide ? cardH * 16 / 9 : cardH * 2 / 3) + 'px' });
+        if (it.title && rows[r].wide) card.appendChild(mk('div', TVS.cardLabel, it.title));
+        track.appendChild(card);
+        list.push(card);
+      }
+      rowEl.appendChild(track);
+      tv.rowsIn.appendChild(rowEl);
+      tv.rowEls.push(track);
+      tv.cardEls.push(list);
+    }
+    rowsEl.appendChild(tv.rowsIn);
+    box.appendChild(rowsEl);
+    box.appendChild(mk('div', TVS.keys, 'Arrows: move · FF/RW: 5 cards · OK: open · Red: menu · Back: close'));
+    tv.el = box;
+    document.documentElement.appendChild(box);
+    lockScroll(true);
+    setMode('tv');
+    tvShow();
+    return true;
+  }
+
+  function tvClose(silent) {
+    if (!tv) return;
+    if (tv.el && tv.el.parentNode) tv.el.parentNode.removeChild(tv.el);
+    tv = null;
+    lockScroll(false);
+    if (!silent) setMode('none');
+  }
+
+  // Pictures load only for the cards near the selection (TVs have little memory).
+  function tvPaint() {
+    for (var r = Math.max(0, tv.r - 1); r <= Math.min(tv.rows.length - 1, tv.r + 2); r++) {
+      var from = Math.max(0, tv.c[r] - 4), to = Math.min(tv.rows[r].items.length, tv.c[r] + 12);
+      for (var c = from; c < to; c++) {
+        var el = tv.cardEls[r][c];
+        if (el.__tvbPainted) continue;
+        el.__tvbPainted = true;
+        css(el, { 'background-image': 'url("' + tv.rows[r].items[c].img.replace(/"/g, '%22') + '")' });
+      }
+    }
+  }
+
+  function tvShow() {
+    var r = tv.r, c = tv.c[r], it = tv.rows[r].items[c];
+    for (var i = 0; i < tv.cardEls.length; i++) {
+      for (var j = 0; j < tv.cardEls[i].length; j++) {
+        var on = !tv.inSearch && i === r && j === tv.c[i];
+        if (on !== !!tv.cardEls[i][j].__tvbOn) {
+          tv.cardEls[i][j].__tvbOn = on;
+          css(tv.cardEls[i][j], on ? TVS.cardOn : { transform: 'none', 'box-shadow': 'none', 'z-index': 'auto' });
+        }
+      }
+    }
+    if (tv.searchEl) css(tv.searchEl, tv.inSearch ? TVS.searchOn : TVS.search);
+    // Rows: the selected row is the first one below the hero.
+    css(tv.rowsIn, { transform: 'translateY(-' + (r * 27) + 'vh)' });
+    // Cards: keep the selected card in view.
+    var card = tv.cardEls[r][c], track = tv.rowEls[r];
+    var pad = window.innerWidth * 0.05, left = card.offsetLeft, w = card.offsetWidth, tx = tv.tx[r];
+    if (left + w - tx > window.innerWidth - pad * 1.5) tx = left + w - window.innerWidth + pad * 1.5;
+    if (left - tx < 0) tx = left;
+    tv.tx[r] = Math.max(0, tx);
+    css(track, { transform: 'translateX(-' + tv.tx[r] + 'px)' });
+    // Hero: the selected card.
+    var bg = 'url("' + it.img.replace(/"/g, '%22') + '")';
+    css(tv.heroBg, { 'background-image': bg });
+    var ah = window.innerHeight * 0.34;
+    css(tv.heroArt, { 'background-image': bg, height: Math.round(ah) + 'px',
+      width: Math.round(tv.rows[r].wide ? ah * 16 / 9 : ah * 2 / 3) + 'px' });
+    css(tv.heroText, { left: (tv.rows[r].wide ? 5 + 34 * 16 / 9 * window.innerHeight / window.innerWidth + 3 : 5 + 34 * 2 / 3 * window.innerHeight / window.innerWidth + 3) + 'vw' });
+    tv.heroKicker.textContent = tv.rows[r].title + '  ·  ' + (c + 1) + ' / ' + tv.rows[r].items.length;
+    tv.heroTitle.textContent = it.title || '(no title)';
+    tv.heroSub.textContent = shortUrl(it.href);
+    tvPaint();
+  }
+
+  function tvActivate(it) {
+    try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
+    var a = it.a;
+    tvClose();
+    // The site's own link first (single-page sites route it), the address second.
+    if (a && document.documentElement.contains(a) && (a.target || '').toLowerCase() !== '_blank') {
+      try { a.click(); return; } catch (e) { /* fall through */ }
+    }
+    location.href = it.href;
+  }
+
+  function setValue(input, v) {
+    var d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (d && d.set) d.set.call(input, v); else input.value = v;   // also for React inputs
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function fireKey(el, type, code) {
+    var e = document.createEvent('Event');
+    e.initEvent(type, true, true);
+    try { Object.defineProperty(e, 'keyCode', { get: function () { return code; } }); } catch (x) { /* ignore */ }
+    try { Object.defineProperty(e, 'which', { get: function () { return code; } }); } catch (x) { /* ignore */ }
+    try { Object.defineProperty(e, 'key', { get: function () { return 'Enter'; } }); } catch (x) { /* ignore */ }
+    el.__tvbSynthetic = true;
+    var ok = el.dispatchEvent(e);
+    el.__tvbSynthetic = false;
+    return ok;
+  }
+
+  // Search: our own field takes the text (TV keyboard), then fills in and sends the site's field.
+  function tvSearch() {
+    var input = mk('input', TVS.input);
+    input.setAttribute('type', 'text');
+    input.setAttribute('placeholder', 'Type, then OK');
+    tv.searchEl.textContent = '⌕  ';
+    tv.searchEl.appendChild(input);
+    tv.searchInput = input;
+    input.focus();
+  }
+
+  function tvSearchSend() {
+    var q = tv.searchInput ? tv.searchInput.value : '';
+    var site = tv.search;
+    if (!q || !site) { tvSearchCancel(); return; }
+    try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
+    tvClose();
+    try { site.focus(); } catch (e) { /* ignore */ }
+    setValue(site, q);
+    var before = location.href;
+    var go = fireKey(site, 'keydown', 13);
+    fireKey(site, 'keypress', 13);
+    fireKey(site, 'keyup', 13);
+    var f = site.form;
+    setTimeout(function () {
+      if (location.href !== before || !f) return;               // the site did it
+      var ev = document.createEvent('Event');
+      ev.initEvent('submit', true, true);
+      if (go && f.dispatchEvent(ev)) f.submit();
+    }, 300);
+  }
+
+  function tvSearchCancel() {
+    if (!tv || !tv.searchEl) return;
+    try { tv.searchInput && tv.searchInput.blur(); } catch (e) { /* ignore */ }
+    tv.searchInput = null;
+    tv.searchEl.textContent = '⌕  Search this site';
+    tvShow();
+  }
+
+  function tvMove(dr, dc) {
+    if (tv.inSearch) {
+      if (dr > 0) { tv.inSearch = false; tvSearchCancel(); }
+      return;
+    }
+    if (dr < 0 && tv.r === 0 && tv.searchEl) { tv.inSearch = true; tvShow(); return; }
+    if (dr) tv.r = Math.max(0, Math.min(tv.rows.length - 1, tv.r + dr));
+    if (dc) tv.c[tv.r] = Math.max(0, Math.min(tv.rows[tv.r].items.length - 1, tv.c[tv.r] + dc));
+    tvShow();
+  }
+
+  function tvKey(k) {
+    switch (k) {
+      case K.UP: tvMove(-1, 0); break;
+      case K.DOWN: tvMove(1, 0); break;
+      case K.LEFT: tvMove(0, -1); break;
+      case K.RIGHT: tvMove(0, 1); break;
+      case K.FF: tvMove(0, 5); break;
+      case K.RW: tvMove(0, -5); break;
+      case K.ENTER:
+        if (tv.inSearch) { if (tv.searchInput) tvSearchSend(); else tvSearch(); }
+        else tvActivate(tv.rows[tv.r].items[tv.c[tv.r]]);
+        break;
+      case K.BACK:
+        if (tv.inSearch && tv.searchInput) { tvSearchCancel(); break; }
+        try { sessionStorage.removeItem(TV_AUTO); } catch (e) { /* ignore */ }
+        tvClose();
+        break;
+      case K.RED: tvClose(); openMenu(); break;
+      case K.GREEN: tvClose(); openVideos(); break;
+      case K.BLUE: tvClose(); fsMain(); break;
+      default: if (isMedia(k)) mediaMain(k);
+    }
+  }
+
+  // After OK in the TV view the next page opens in the TV view too, when it has cards.
+  // Single-page sites change the content without a new page: watch the address.
+  function tvAutoWatch() {
+    var lastHref = '', tries = 0;
+    setInterval(function () {
+      var on = false;
+      try { on = sessionStorage.getItem(TV_AUTO) === '1'; } catch (e) { /* ignore */ }
+      if (!on || st.mode !== 'none') { lastHref = location.href; tries = 0; return; }
+      if (location.href !== lastHref) { lastHref = location.href; tries = 0; }
+      if (tries > 8) return;                     // no cards here (a video page): wait for the next page
+      tries++;
+      if (tries >= 2) tvOpen(true);
+    }, 700);
   }
 
   function score(v) { return (v.playing ? 1e9 : 0) + v.w * v.h; }
@@ -1354,6 +1828,7 @@
     if (isPortal) return;   // the portal page has its own key handling
     if (k === K.YELLOW) { goPortal(); return; }
     if (st.mode === 'fs') { fsKey(k); return; }
+    if (st.mode === 'tv') { tvKey(k); return; }
     if (st.mode === 'menu' || st.mode === 'videos' || st.mode === 'links') { panelKey(k); return; }
     if (!st.cursor && (isArrow(k) || k === K.ENTER || k === K.BACK)) return;
     switch (k) {
@@ -1389,6 +1864,7 @@
     placeCursor();
     setMode('none');
     setTimeout(patchHoverRules, 500);          // prepare the :hover copies early
+    tvAutoWatch();
     setInterval(function () { broadcast({ type: 'state', st: { mode: st.mode, cursor: st.cursor } }); }, 2000);
     window.addEventListener('resize', function () {
       cx = Math.min(cx, window.innerWidth - 10);

@@ -1,0 +1,17 @@
+body { font: 13px Arial, sans-serif; margin: 0; background: #f4f4f4; color: #222; }
+.site-header { background: #333; padding: 8px 16px; display: flex; gap: 20px; align-items: center; }
+.site-header a { color: #eee; text-decoration: none; }
+.logo { font-weight: bold; }
+.search { margin-left: auto; }
+main { padding: 10px 16px; }
+h2 { font-size: 15px; margin: 18px 0 6px; }
+.slider { display: flex; gap: 8px; }
+.slider a img { width: 300px; height: 120px; display: block; }
+ul.posters { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+ul.posters img { width: 80px; height: 120px; display: block; }
+ul.posters span { display: block; width: 80px; font-size: 11px; }
+.grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.card { width: 150px; }
+.card .thumb { width: 150px; height: 84px; background-size: cover; display: block; }
+.card .card-title { font-size: 12px; }
+footer { padding: 16px; color: #888; }

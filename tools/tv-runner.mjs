@@ -27,6 +27,8 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, watch, statSync, createReadStream } from 'node:fs';
 import { dirname, join, normalize, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(ROOT, 'dist', 'userScript.js');
@@ -184,7 +186,8 @@ async function main() {
     .catch(e => { console.error(`Port ${opt.port} is in use. Use --port N.`); process.exit(1); });
 
   const cdpPort = opt.cdpPort || 9300 + Math.floor(Math.random() * 500);
-  const profile = join(ROOT, '.tv-runner-profile');
+  // Headless runs (tests) get a fresh profile, so they also run next to an open runner.
+  const profile = opt.headless ? mkdtempSync(join(tmpdir(), 'tv-runner-')) : join(ROOT, '.tv-runner-profile');
   const proc = spawn(chrome, [
     `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-default-apps',
