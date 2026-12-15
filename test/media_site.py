@@ -26,6 +26,14 @@ def title(i):
     return 'The %s %s' % (W1[i % 12], W2[(i * 5 + 3 + i // 12) % 12])
 
 
+GENRES = ['Action', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'History', 'Music', 'Mystery',
+          'News', 'Reality', 'Romance', 'Sci-Fi & Fantasy', 'Soap', 'Talk', 'War', 'Western']
+
+
+def genre(i):
+    return GENRES[(i * 7) % len(GENRES)]
+
+
 def year(i):
     return 1984 + (i * 7) % 41
 
@@ -158,12 +166,12 @@ def player(i):
 
 def seasons(i):
     out = []
-    for s in range(1, 2 + (i // 3) % 3):
+    for s in range(1 + (i // 3) % 3, 0, -1):
         rows = ''.join(
             '<tr class="rowclick eplist" data-pes="%d" data-pep="%d"><th scope="row">%d</th>'
             '<td><img class="watch-episode-thumb" src="/t/p/w45/%d.jpg" alt=""></td>'
             '<td><div class="epTitle">%s</div><small>%d min</small></td></tr>'
-            % (s, e, e, i * 100 + s * 10 + e, EPISODE_WORDS[(e - 1 + s) % 10], 40 + e % 15) for e in range(1, 9 + s))
+            % (s, e, e, i * 100 + s * 10 + e, EPISODE_WORDS[(e - 1 + s) % 10], 40 + e % 15) for e in range(8 + s, 0, -1))
         out.append('<div class="section-watch-season"><div class="season-head">'
                    '<img class="watch-season-thumb" src="/poster/%d.svg" alt="">'
                    '<div class="season-name"><span>Season: </span><span>%d</span></div></div>'
@@ -180,6 +188,10 @@ def media_page(path, i, episode):
         if episode:
             name += ' · Season %s, Episode %s' % (episode[1], episode[3])
         main = player(i)
+    main = ('<span class="js-trailer-open" ytlink="aqz-KE-bpKQ">Trailer</span>'
+            '<div class="moreless-content">%s is a %s title from %d. A quiet town keeps an old secret, and one '
+            'stubborn person decides to follow the map that everyone else forgot, across the river and into the hills.'
+            '</div>' % (html.escape(title(i)), genre(i), year(i))) + main
     similar = '<h2>Similar titles</h2>' + content_list([(i * 7 + n * 11) % 400 for n in range(12)])
     return page(path, title(i), '<h1>%s</h1>%s%s' % (name, main, similar), head)
 
@@ -196,9 +208,14 @@ def route(path, query):
         return list_page(path, '%s: %s' % (parts[0].title(), parts[1].title()), ids(parts[1]), page_no)
     if parts == ['top']:
         return list_page(path, 'Top rated', ids('top'), page_no)
-    if parts[0] == 'search' and len(parts) == 2:
-        term = parts[1].lower()
-        found = [i for i in range(400) if term in title(i).lower() or term == str(year(i))]
+    if parts[0] == 'search' and len(parts) <= 2:
+        term = parts[1].lower() if len(parts) == 2 else ''
+        q = lambda k, d: (query.get(k) or [d])[0]
+        yrf, yrt, rat, gen = int(q('yrf', 0)), int(q('yrt', 9999)), float(q('rating', 0)), q('genre', 'all')
+        found = [i for i in range(400) if (term in title(i).lower() or term == str(year(i)))
+                 and yrf <= year(i) <= yrt and float(rating(i)) >= rat and gen.lower() in ('all', genre(i).lower())]
+        parts = ['search', '%s%s' % (parts[1] if len(parts) == 2 else '', ' ' + urllib.parse.urlencode(
+            {k: v[0] for k, v in query.items() if k != 'page'}) if len(query) > ('page' in query) else '')]
         return list_page(path, 'Results for "%s" (%d)' % (parts[1], len(found)), found, page_no)
     if parts[0] == 'watch' and len(parts) in (3, 7) and parts[1].isdigit():
         return media_page(path, int(parts[1]), parts[3:])

@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.7.0';
+  var VERSION = '2.9.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -904,6 +904,15 @@
   function onKeyDown(e) {
     var k = normKey(e.keyCode);
     var ae = document.activeElement;
+    if (st.mode === 'tv' && tv && tv.sp && ae === tv.sp.input) {
+      if (k === K.ENTER || k === K.IME_DONE) { stop(e); ae.blur(); tvSpSubmit(); return; }
+      if (k === K.BACK || k === K.IME_CANCEL || k === K.UP || k === K.DOWN) {
+        stop(e); ae.blur();
+        if (k === K.UP || k === K.DOWN) tvSpKey(k); else tvSpShow();
+        return;
+      }
+      if (!isColor(k)) return;                                       // typing
+    }
     if (st.mode === 'tv' && tv && tv.searchInput && ae === tv.searchInput) {
       if (k === K.ENTER || k === K.IME_DONE) { stop(e); tvSearchSend(); return; }
       if (k === K.BACK || k === K.IME_CANCEL || k === K.DOWN) { stop(e); tvSearchCancel(); if (k === K.DOWN) tvKey(K.DOWN); return; }
@@ -982,15 +991,20 @@
   var isPortal = false;
 
   function toast(text, ms) {
-    if (!toastEl) { toastEl = mk('div', S.toast); document.documentElement.appendChild(toastEl); }
+    if (!toastEl) toastEl = mk('div', S.toast);
+    document.documentElement.appendChild(toastEl);   // last child: above the TV view
     toastEl.textContent = text;
     css(toastEl, { opacity: '1' });
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { css(toastEl, { opacity: '0' }); }, ms || 3000);
   }
 
+  // ☰ Menu on the page: the cursor clicks it to open the module menu (Red key).
+  var menuBtn = null;
+
   function setMode(mode) {
     st.mode = mode;
+    if (menuBtn) css(menuBtn, { display: mode === 'none' && st.cursor ? 'block' : 'none' });
     if (cursorEl) css(cursorEl, { display: mode === 'fs' || mode === 'tv' || !st.cursor ? 'none' : 'block', transform: 'none' });
     broadcast({ type: 'state', st: { mode: st.mode, cursor: st.cursor } });
   }
@@ -1303,6 +1317,36 @@
       'border-radius': '.5vw', background: '#1b2130', 'font-size': '1.5vw', 'font-weight': 'bold', transition: 'transform .15s, box-shadow .15s'
     },
     pageCur: { background: '#4da3ff', color: '#0b0d12' },
+    menuBtn: {
+      position: 'fixed', right: '1.2vw', bottom: '1.2vw', 'z-index': Z, padding: '.5vw 1vw', 'border-radius': '2vw',
+      background: 'rgba(11,13,18,.82)', color: '#fff', 'font-family': FONT, 'font-size': '1vw', 'font-weight': 'bold',
+      border: '.12vw solid rgba(255,255,255,.5)', cursor: 'pointer'
+    },
+    heroDesc: {
+      'margin-top': '.6vw', 'max-width': '55vw', color: '#cfd5e2', 'font-size': '1.15vw', 'line-height': '1.45',
+      display: '-webkit-box', '-webkit-box-orient': 'vertical', '-webkit-line-clamp': '3', overflow: 'hidden'
+    },
+    heart: {
+      position: 'absolute', top: '2.4vw', right: '.5vw', padding: '.1vw .45vw', 'border-radius': '.3vw',
+      background: 'rgba(0,0,0,.72)', color: '#ff5a7a', 'font-size': '1vw', display: 'none'
+    },
+    progBack: { position: 'absolute', left: '0', right: '0', bottom: '0', height: '.4vw', background: 'rgba(255,255,255,.25)' },
+    prog: { position: 'absolute', left: '0', bottom: '0', height: '.4vw', background: '#e50914' },
+    modal: { position: 'absolute', top: '0', left: '0', right: '0', bottom: '0', background: 'rgba(0,0,0,.92)' },
+    modalFrame: { position: 'absolute', top: '7vh', left: '10vw', width: '80vw', height: '45vw', border: '0', background: '#000' },
+    modalHint: { position: 'absolute', bottom: '3vh', left: '0', right: '0', 'text-align': 'center', color: '#8a93a6', 'font-size': '1.1vw' },
+    sp: {
+      position: 'absolute', top: '9vh', right: '5vw', width: '36vw', padding: '.8vw 0', background: '#1b2130',
+      'border-radius': '.6vw', 'box-shadow': '0 1vw 3vw rgba(0,0,0,.8)'
+    },
+    spRow: { padding: '.8vw 1.6vw', 'font-size': '1.2vw', color: '#cfd5e2', background: 'transparent', 'white-space': 'nowrap', 'font-weight': 'normal' },
+    spGo: { 'text-align': 'center', 'font-weight': 'bold' },
+    spLabel: { display: 'inline-block', width: '10vw', opacity: '.7' },
+    spVal: { display: 'inline-block' },
+    spInput: {
+      display: 'inline-block', width: '21vw', background: 'rgba(255,255,255,.12)', border: '0', outline: 'none', color: 'inherit',
+      'font-size': '1.2vw', 'font-family': FONT, padding: '.3vw .6vw', 'border-radius': '.3vw'
+    },
     wait: { position: 'absolute', top: '56vh', left: '0', right: '0', 'text-align': 'center', color: '#8a93a6', 'font-size': '1.6vw' },
     waitOver: { position: 'absolute', top: '0', left: '0', right: '0', bottom: '0', 'padding-top': '56vh', 'text-align': 'center',
       background: 'rgba(11,13,18,.7)', color: '#cfd5e2', 'font-size': '1.6vw' },
@@ -1496,6 +1540,91 @@
 
   function txt(el) { return el ? cleanText(el.textContent) : ''; }
 
+  function store(key, def) {
+    try { return JSON.parse(localStorage.getItem(key)) || def; } catch (e) { return def; }
+  }
+  function storeSet(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* full or blocked */ } }
+  function ext(a, b) { var o = {}, k; for (k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
+
+  // A page address without query and hash; a media address also without /season/N/episode/M.
+  function pageKey(u) { return String(u || location.href).split('#')[0].split('?')[0].replace(/\/+$/, ''); }
+  function mediaKey(u) { return pageKey(u).replace(/\/season\/.*$/, ''); }
+
+  /* Favorites (movies and shows, not episodes): localStorage tvb.fav.<host>, newest first. */
+  var FAV = 'tvb.fav.';
+  function favList() { return store(FAV + location.host, []); }
+
+  function favToggle(it) {
+    var l = favList(), at = -1;
+    for (var i = 0; i < l.length; i++) if (l[i].href === it.key) at = i;
+    if (at >= 0) l.splice(at, 1);
+    else l.unshift({ href: it.key, title: it.favTitle || it.title || '', img: it.favImg || it.img || '', year: it.year || '', rating: it.rating || '' });
+    storeSet(FAV + location.host, l);
+    toast(at >= 0 ? 'Removed from favorites' : 'Added to favorites', 2000);
+    if (tv) { tvMarks(); tvShow(); }
+  }
+
+  /* Watch progress per page (movie or episode): localStorage tvb.prog.<host>, { key: { t, d, at } }. */
+  var PROG = 'tvb.prog.';
+  function progAll() { return store(PROG + location.host, {}); }
+
+  // The progress of a page; for a show, of its episode watched last.
+  function progFor(key, all) {
+    var p = all[key], k = key;
+    if (!p) {
+      for (var x in all) {
+        if (all.hasOwnProperty(x) && x.indexOf(key + '/season/') === 0 && (!p || all[x].at > p.at)) { p = all[x]; k = x; }
+      }
+    }
+    return p ? { t: p.t, d: p.d, k: k } : null;
+  }
+
+  // Watched to the end (the last 5 %, at most the last minute, are credits).
+  function progDone(p) { return p.t >= p.d - Math.min(60, p.d * 0.05); }
+  function progResume(p) { return !!p && p.t > 5 && !progDone(p); }
+
+  function progText(p) {
+    var m = /\/season\/([^\/]+)\/episode\/([^\/]+)$/.exec(p.k), ep = m ? 'S' + m[1] + ' E' + m[2] + ':  ' : '';
+    return ep + (progDone(p) ? '✓ Watched' : fmt(p.t) + ' of ' + fmt(p.d));
+  }
+
+  function progSave(v) {
+    var d = v.duration, t = v.ended ? d : v.currentTime;
+    if (!isFinite(d) || d <= 0 || t < 5) return;
+    var all = progAll(), keys = [];
+    all[pageKey()] = { t: Math.round(t), d: Math.round(d), at: new Date().getTime() };
+    for (var k in all) if (all.hasOwnProperty(k)) keys.push(k);
+    if (keys.length > 300) {                            // keep the 300 newest
+      keys.sort(function (a, b) { return all[a].at - all[b].at; });
+      for (var i = 0; i < keys.length - 300; i++) delete all[keys[i]];
+    }
+    storeSet(PROG + location.host, all);
+  }
+
+  // Records the progress of the site's player while it plays (every 5 s, on pause and at the end).
+  function progWatch() {
+    var v = kitPlayer();
+    if (!v || v.__tvbProg) return;
+    v.__tvbProg = true;
+    var last = 0;
+    v.addEventListener('timeupdate', function () {
+      var n = new Date().getTime();
+      if (n - last > 5000) { last = n; progSave(v); }
+    });
+    v.addEventListener('pause', function () { progSave(v); });
+    v.addEventListener('ended', function () { progSave(v); });
+  }
+
+  function ytId(v) {
+    var m = /(?:[?&]v=|youtu\.be\/|embed\/)([\w-]{6,})/.exec(v || '');
+    return m ? m[1] : String(v || '').replace(/[^\w-]/g, '');
+  }
+
+  function longText(el) {
+    var t = (el.textContent || '').replace(/\s+/g, ' ').replace(/^ | $/g, '');
+    return t.length > 600 ? t.slice(0, 599) + '…' : t;
+  }
+
   function navHref(a) {
     var h = a && a.getAttribute('href');
     if (!h || h.charAt(0) === '#' || /^javascript:/i.test(h)) return '';
@@ -1597,7 +1726,7 @@
         img: imgSrc(trs[j].querySelector('img.watch-episode-thumb')).replace(/\/t\/p\/w(\d+)\//, function (m, w) {
           return Number(w) < 300 ? '/t/p/w300/' : m;
         }), bg: covers[s] || '', title: t,
-        label: num + '.  ' + t, sub: show, wide: true });
+        label: num + '.  ' + t, sub: show, wide: true, n: num });
     }
     for (var r = 0; r < rows.length; r++) rows[r].count = rows[r].items.length + ' episodes';
     return rows;
@@ -1608,6 +1737,11 @@
     var v = kitPlayer();
     tvClose(true);
     if (!v) { setMode('none'); fsMain(); return; }
+    var pr = progAll()[pageKey()];
+    if (progResume(pr)) {                   // resume where it stopped
+      if (v.readyState >= 1) v.currentTime = pr.t;
+      else v.addEventListener('loadedmetadata', function once() { v.removeEventListener('loadedmetadata', once); v.currentTime = pr.t; });
+    }
     fsOn([], vidId(v));
     try { var p = v.play(); if (p && p.catch) p.catch(function () { /* the site starts it later */ }); } catch (e) { /* ignore */ }
   }
@@ -1651,39 +1785,71 @@
         items.push({ href: absUrl(c.getAttribute('data-href')), img: img ? img.url : '', title: title,
           year: txt(c.querySelector('.card-badge.top span') || c.querySelector('.card-badge.top')),
           rating: txt(c.querySelector('.card-badge.bottom')), media: true, wide: false });
+        items[items.length - 1].key = mediaKey(items[items.length - 1].href);
       }
       var name = listName(lists[l]);
       if (items.length) found.push({ title: name !== 'Results' ? name : headingBefore(lists[l]) || name, items: items });
     }
-    var player = kitPlayer(), eps = kitEpisodes().length;
-    var show = player || eps ? kitTitle() : '', seasons = eps ? kitSeasons(show) : [];
-    if (!found.length && !seasons.length && !player) return null;
+    var player = kitPlayer(), eps = kitEpisodes().length, trailer = document.querySelector('.js-trailer-open[ytlink]');
+    var media = !!(player || eps), show = media || trailer ? kitTitle() : '', seasons = eps ? kitSeasons(show) : [];
+    if (!found.length && !seasons.length && !player && !trailer) return null;
     if (found.length || seasons.length) {
       try { localStorage.setItem(KIT_KEY + location.host, '1'); } catch (e) { /* ignore */ }
     }
-    // Media page: Play first, then the seasons, then the other lists (similar media) as rows.
+    // Media page: Watch (play, trailer, favorite), then the seasons, then the other lists (similar media).
     var rows = [];
-    if (player) {
-      var og = document.querySelector('meta[property="og:image"]');
-      rows.push({ title: 'Watch', count: '', items: [{ play: true, href: location.href, title: show, label: '▶  Play',
-        sub: 'OK: play full screen', img: goodUrl(player.getAttribute('poster')) || (og ? goodUrl(og.getAttribute('content')) : '') }] });
+    if (media || trailer) {
+      var og = document.querySelector('meta[property="og:image"]'), ogt = document.querySelector('meta[property="og:title"]');
+      var de = document.querySelector('.moreless-content');
+      var base = { title: show, desc: de ? longText(de) : '',
+        img: (player && goodUrl(player.getAttribute('poster'))) || (og ? goodUrl(og.getAttribute('content')) : '') };
+      var watch = [];
+      if (player) {
+        var pr = progAll()[pageKey()], resume = progResume(pr);
+        watch.push(ext(base, { play: true, href: location.href, label: resume ? '▶  Resume ' + fmt(pr.t) : '▶  Play',
+          sub: resume ? 'Continue at ' + fmt(pr.t) + ' of ' + fmt(pr.d) : 'OK: play full screen' }));
+      }
+      if (trailer) watch.push(ext(base, { act: tvTrailer, yt: ytId(trailer.getAttribute('ytlink')), label: '▶  Trailer', sub: 'YouTube trailer' }));
+      if (media) {
+        watch.push(ext(base, { act: favToggle, favBtn: true, key: mediaKey(), label: '♡  Add to favorites', sub: 'Green on a title adds it too',
+          favTitle: ogt ? cleanText(ogt.getAttribute('content')) : show }));
+      }
+      rows.push({ title: 'Watch', count: '', items: watch });
     }
     rows = rows.concat(seasons);
     if (found.length === 1 && !rows.length) {
-      var all = found[0].items, cw = 20 * window.innerHeight / 100 * 2 / 3, gap = window.innerWidth / 100;
-      var per = Math.max(1, Math.floor((window.innerWidth * 0.9 + gap) / (cw + gap)));
-      for (var k = 0; k < all.length; k += per) {
-        var part = all.slice(k, k + per);
-        for (var n = 0; n < part.length; n++) part[n].n = k + n + 1;
-        rows.push({ title: found[0].title, items: part, wide: false, group: 1, total: all.length,
-          count: (k + 1) + '–' + (k + part.length) + ' of ' + all.length });
-      }
+      rows = gridRows(found[0].title, found[0].items);
     } else {
       for (var f = 0; f < found.length; f++) rows.push({ title: found[f].title, items: found[f].items, wide: false });
     }
     var pages = kitPages();
     if (pages.length) rows.push({ title: 'Pages', items: pages, pages: true });
     return rows;
+  }
+
+  // One list in several rows of posters (a grid): Up and Down keep the column.
+  function gridRows(title, all) {
+    var rows = [], cw = 20 * window.innerHeight / 100 * 2 / 3, gap = window.innerWidth / 100;
+    var per = Math.max(1, Math.floor((window.innerWidth * 0.9 + gap) / (cw + gap)));
+    for (var k = 0; k < all.length; k += per) {
+      var part = all.slice(k, k + per);
+      for (var n = 0; n < part.length; n++) part[n].n = k + n + 1;
+      rows.push({ title: title, items: part, wide: false, group: 1, total: all.length,
+        count: (k + 1) + '–' + (k + part.length) + ' of ' + all.length });
+    }
+    return rows;
+  }
+
+  function favRows() {
+    var l = favList(), items = [];
+    for (var i = 0; i < l.length; i++) {
+      items.push({ href: l[i].href, key: l[i].href, img: l[i].img, title: l[i].title, year: l[i].year, rating: l[i].rating, media: true, wide: false });
+    }
+    if (!items.length) {
+      return [{ title: 'Favorites', count: '', items: [{ act: function () { /* nothing */ }, label: 'No favorites yet',
+        title: 'No favorites yet', sub: 'Press Green on a movie or show, or choose “Add to favorites” on its page.' }] }];
+    }
+    return gridRows('Favorites', items);
   }
 
   // Actions for a page without cards.
@@ -1698,8 +1864,10 @@
   }
 
   // quiet: opened automatically (no message). empty: open even without cards.
-  function tvOpen(quiet, empty) {
-    var rows = kitRows(), nav = kitNav();
+  function tvOpen(quiet, empty, fav) {
+    var pv = kitPlayer();                        // the view covers the player: pause it, keep its position
+    if (pv && !pv.paused) { try { pv.pause(); } catch (e) { /* ignore */ } progSave(pv); }
+    var rows = fav ? favRows() : kitRows(), nav = kitNav();
     if (!rows) {
       var cards = findCards();
       rows = cards.length >= 2 ? buildRows(cards) : [];
@@ -1711,10 +1879,14 @@
     }
     closePanel(true);
     tvClose(true);
-    var pv = kitPlayer();                        // the view covers the player: pause it
-    if (pv && !pv.paused) try { pv.pause(); } catch (e) { /* ignore */ }
     var searchUrl = nav.length && (kitList() || isKitSite()) ? location.protocol + '//' + location.host + '/search/' : '';
-    tv = { rows: rows, r: 0, c: [], tx: [], nav: nav, top: false, ti: 0, navTx: 0,
+    if (searchUrl) {
+      if (fav) for (var m0 = 0; m0 < nav.length; m0++) nav[m0].on = false;
+      nav.push({ label: '♥  Favorites', href: '', fav: true, on: !!fav, sub: [] });
+    }
+    // The module menu (Red key) as a button, for remotes without easy color keys.
+    nav.unshift({ label: '☰  Menu', href: '', menu: true, on: false, sub: [] });
+    tv = { rows: rows, r: 0, c: [], tx: [], nav: nav, top: false, ti: 0, navTx: 0, fav: !!fav,
       searchUrl: searchUrl, search: searchUrl ? null : findSearch(), dd: null };
     for (var i = 0; i < rows.length; i++) {
       var c0 = 0;
@@ -1735,7 +1907,8 @@
     tv.heroKicker = mk('div', TVS.heroKicker);
     tv.heroTitle = mk('div', TVS.heroTitle);
     tv.heroSub = mk('div', TVS.heroSub);
-    var keys = mk('div', TVS.heroKeys);
+    var keys = tv.heroKeys = mk('div', TVS.heroKeys);
+    tv.heroDesc = mk('div', TVS.heroDesc);
     var p1 = tv.okPill = mk('span', TVS.pill, '▶  OK  Open');
     css(p1, TVS.pillMain);
     keys.appendChild(p1);
@@ -1743,6 +1916,7 @@
     tv.heroText.appendChild(tv.heroKicker);
     tv.heroText.appendChild(tv.heroTitle);
     tv.heroText.appendChild(tv.heroSub);
+    tv.heroText.appendChild(tv.heroDesc);
     tv.heroText.appendChild(keys);
     hero.appendChild(tv.heroText);
     box.appendChild(hero);
@@ -1751,7 +1925,8 @@
     tv.rowsIn = mk('div', TVS.rowsIn);
     tv.rowEls = [];
     tv.cardEls = [];
-    var cardH = 20 * window.innerHeight / 100;
+    var cardH = 20 * window.innerHeight / 100, pall = progAll(), hasProg = false;
+    for (var pk in pall) if (pall.hasOwnProperty(pk)) { hasProg = true; break; }
     for (var r = 0; r < rows.length; r++) {
       var rowEl = mk('div', TVS.row);
       var title = mk('div', TVS.rowTitle, rows[r].title);
@@ -1777,6 +1952,13 @@
             var bd = mk('div', TVS.badge, it.year ? it.year + (it.rating ? '  ' : '') : '');
             if (it.rating) bd.appendChild(mk('span', TVS.star, '★ ' + it.rating));
             card.appendChild(bd);
+          }
+          if (it.key) { card.__heart = mk('div', TVS.heart, '♥'); card.appendChild(card.__heart); }
+          var pg = hasProg && (it.key || (rows[r].wide && it.href)) ? progFor(it.key || pageKey(it.href), pall) : null;
+          if (pg) {
+            it.prog = pg;
+            card.appendChild(mk('div', TVS.progBack));
+            card.appendChild(css(mk('div', TVS.prog), { width: Math.min(100, Math.round(pg.t * 100 / pg.d)) + '%' }));
           }
         }
         track.appendChild(card);
@@ -1805,9 +1987,10 @@
       tv.searchEl = mk('div', TVS.search, '⌕  Search this site');
       box.appendChild(tv.searchEl);
     }
-    box.appendChild(mk('div', TVS.keys, 'Arrows: move · Up: site menu · OK: open · Red: menu · Back: close'));
+    box.appendChild(mk('div', TVS.keys, 'Arrows: move · Up: menu bar (☰ Menu) · OK: open · Green: favorite · Back: close'));
     tv.el = box;
     document.documentElement.appendChild(box);
+    tvMarks();
     tvCoverOff();
     tvShownHref = location.href;
     try {
@@ -1901,16 +2084,155 @@
     css(tv.heroArt, { display: it.img ? 'block' : 'none', 'background-image': bg, height: Math.round(ah) + 'px', width: Math.round(aw) + 'px' });
     css(tv.heroText, { left: (it.img ? 5 + aw * 100 / window.innerWidth + 3 : 5) + 'vw' });
     tv.heroKicker.textContent = row.items.length > 1 ? row.title + '  ·  ' + (it.n || c + 1) + ' / ' + (row.total || row.items.length) : row.title;
-    tv.okPill.textContent = it.play ? '▶  OK  Play' : '▶  OK  Open';
+    tv.okPill.textContent = it.play ? '▶  OK  Play' : it.act ? '▶  OK  Select' : '▶  OK  Open';
     tv.heroTitle.textContent = it.title || '(no title)';
     var info = [];
     if (it.year) info.push(it.year);
     if (it.rating) info.push('★ ' + it.rating);
+    if (it.fav && !it.favBtn) info.push('♥ Favorite');
+    if (it.prog) info.push(progText(it.prog));
+    tv.heroDesc.textContent = it.desc || '';
+    css(tv.heroDesc, { display: it.desc ? '-webkit-box' : 'none' });
+    css(tv.heroKeys, { display: it.desc ? 'none' : 'block' });
     tv.heroSub.textContent = info.length ? info.join('   ·   ') : it.sub ? it.sub : it.page ? it.href.replace(/^https?:\/\//, '') : shortUrl(it.href);
     tvPaint();
   }
 
   // Navigation from the view: the view stays, with "Loading…", until the next page shows its own.
+  // Hearts on the cards and the label of the favorite button.
+  function tvMarks() {
+    var l = favList(), fav = {};
+    for (var i = 0; i < l.length; i++) fav[l[i].href] = true;
+    for (var r = 0; r < tv.rows.length; r++) {
+      for (var c = 0; c < tv.rows[r].items.length; c++) {
+        var it = tv.rows[r].items[c], el = tv.cardEls[r][c];
+        if (!it.key) continue;
+        it.fav = !!fav[it.key];
+        if (el.__heart) css(el.__heart, { display: it.fav ? 'block' : 'none' });
+        if (it.favBtn) el.textContent = it.fav ? '♥  In favorites' : '♡  Add to favorites';
+      }
+    }
+  }
+
+  // Trailer: the YouTube player in a window over the view. Back closes it.
+  function tvTrailer(it) {
+    var m = mk('div', TVS.modal), f = mk('iframe', TVS.modalFrame);
+    f.setAttribute('src', 'https://www.youtube.com/embed/' + it.yt + '?autoplay=1&rel=0&playsinline=1');
+    f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen');
+    f.setAttribute('allowfullscreen', '');
+    m.appendChild(f);
+    m.appendChild(mk('div', TVS.modalHint, 'Trailer · Back: close'));
+    tv.el.appendChild(m);
+    tv.modal = m;
+  }
+
+  function tvTrailerClose() {
+    if (tv.modal && tv.modal.parentNode) tv.modal.parentNode.removeChild(tv.modal);
+    tv.modal = null;
+  }
+
+  /* Search with filters (site layout): <site>/search/<term>?yrf=&yrt=&rating=&genre= */
+  var GENRES = ['All', 'Action', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'History', 'Music',
+    'Mystery', 'News', 'Reality', 'Romance', 'Sci-Fi & Fantasy', 'Soap', 'Talk', 'War', 'Western'];
+
+  function spChoices(k) {
+    var out = ['Any'];
+    if (k === 'genre') return GENRES;
+    if (k === 'rating') { for (var r = 1; r <= 9; r++) out.push(r + '+'); return out; }
+    for (var y = 1941, to = new Date().getFullYear(); y <= to; y++) out.push(String(y));
+    return out;
+  }
+
+  function tvSpOpen() {
+    var q = '', par = {}, m = /\/search\/([^\/?#]*)/.exec(location.pathname);
+    if (m) {
+      try { q = decodeURIComponent(m[1]); } catch (e) { q = m[1]; }
+      var ps = location.search.slice(1).split('&');
+      for (var i = 0; i < ps.length; i++) {
+        var kv = ps[i].split('=');
+        try { if (kv[0]) par[kv[0]] = decodeURIComponent((kv[1] || '').replace(/\+/g, ' ')); } catch (e) { /* ignore */ }
+      }
+    }
+    var sp = { i: 0, rows: [], v: {} }, box = mk('div', TVS.sp);
+    var defs = [['q', 'Title'], ['genre', 'Genre'], ['yrf', 'Year from'], ['yrt', 'Year to'], ['rating', 'Rating'], ['go', '⌕  Search']];
+    for (var d = 0; d < defs.length; d++) {
+      var k = defs[d][0], row = mk('div', TVS.spRow), it = { k: k, el: row };
+      if (k === 'go') { row.textContent = defs[d][1]; css(row, TVS.spGo); }
+      else row.appendChild(mk('span', TVS.spLabel, defs[d][1]));
+      if (k === 'q') {
+        sp.input = mk('input', TVS.spInput);
+        sp.input.setAttribute('type', 'text');
+        sp.input.setAttribute('placeholder', 'OK: type');
+        sp.input.value = q;
+        row.appendChild(sp.input);
+      } else if (k !== 'go') {
+        it.ch = spChoices(k);
+        it.val = mk('span', TVS.spVal);
+        row.appendChild(it.val);
+        var want = (par[k] || '').toLowerCase().replace(/\+$/, ''), at = 0;
+        for (var c = 1; c < it.ch.length; c++) if (it.ch[c].toLowerCase().replace(/\+$/, '') === want) at = c;
+        sp.v[k] = at;
+      }
+      sp.rows.push(it);
+      box.appendChild(row);
+    }
+    tv.el.appendChild(box);
+    sp.el = box;
+    tv.sp = sp;
+    tvSpShow();
+  }
+
+  function tvSpShow() {
+    var sp = tv.sp;
+    for (var i = 0; i < sp.rows.length; i++) {
+      var it = sp.rows[i], on = i === sp.i;
+      css(it.el, TVS.spRow);
+      if (it.k === 'go') css(it.el, TVS.spGo);
+      if (on) css(it.el, TVS.navOn);
+      if (it.val) it.val.textContent = (on ? '◀  ' : '') + it.ch[sp.v[it.k]] + (on ? '  ▶' : '');
+    }
+  }
+
+  function tvSpClose() {
+    try { tv.sp.input.blur(); } catch (e) { /* ignore */ }
+    if (tv.sp.el.parentNode) tv.sp.el.parentNode.removeChild(tv.sp.el);
+    tv.sp = null;
+    tvShow();
+  }
+
+  function tvSpSubmit() {
+    var sp = tv.sp, q = sp.input.value.replace(/^\s+|\s+$/g, ''), p = [], ch = spChoices('yrf');
+    if (sp.v.genre) p.push('genre=' + encodeURIComponent(GENRES[sp.v.genre]));
+    if (sp.v.yrf) p.push('yrf=' + ch[sp.v.yrf]);
+    if (sp.v.yrt) p.push('yrt=' + ch[sp.v.yrt]);
+    if (sp.v.rating) p.push('rating=' + sp.v.rating);
+    if (!q && !p.length) { toast('Type a title or choose a filter', 2500); return; }
+    var url = tv.searchUrl + encodeURIComponent(q) + (p.length ? '?' + p.join('&') : '');
+    tvSpClose();
+    tvGo(url);
+  }
+
+  // Up/Down: field · Left/Right (FF/RW: 10): change a filter · OK: type the title, or search.
+  function tvSpKey(k) {
+    var sp = tv.sp, it = sp.rows[sp.i];
+    switch (k) {
+      case K.BACK: tvSpClose(); return;
+      case K.UP: sp.i = Math.max(0, sp.i - 1); break;
+      case K.DOWN: sp.i = Math.min(sp.rows.length - 1, sp.i + 1); break;
+      case K.LEFT: case K.RIGHT: case K.FF: case K.RW:
+        if (it.ch) {
+          var step = k === K.LEFT ? -1 : k === K.RIGHT ? 1 : k === K.FF ? 10 : -10, n = it.ch.length;
+          sp.v[it.k] = ((sp.v[it.k] + step) % n + n) % n;
+        }
+        break;
+      case K.ENTER:
+        if (it.k === 'q') { sp.input.focus(); return; }
+        tvSpSubmit();
+        return;
+    }
+    tvSpShow();
+  }
+
   function tvGo(href) {
     tvLoading();
     location.href = href;
@@ -1939,7 +2261,7 @@
 
   function tvActivate(it) {
     if (it.play) { kitPlay(); return; }
-    if (it.act) { it.act(); return; }
+    if (it.act) { it.act(it); return; }
     var a = it.a;
     // The site's own link first (single-page sites route it), the address second.
     if (a && document.documentElement.contains(a) && (a.target || '').toLowerCase() !== '_blank') {
@@ -2058,7 +2380,12 @@
         if (tv.rows.length) tv.top = false;
         break;
       case K.ENTER:
-        if (tv.ti === n) { if (tv.searchInput) tvSearchSend(); else tvSearch(); return; }
+        if (tv.ti === n) {
+          if (tv.searchUrl) tvSpOpen(); else if (tv.searchInput) tvSearchSend(); else tvSearch();
+          return;
+        }
+        if (tv.nav[tv.ti].fav) { tvOpen(false, true, true); return; }
+        if (tv.nav[tv.ti].menu) { tvClose(); openMenu(); return; }
         if (tv.nav[tv.ti].sub.length) tvDdOpen(); else { tvGo(tv.nav[tv.ti].href); return; }
         break;
     }
@@ -2096,14 +2423,22 @@
   var tvDismissed = '';              // Back closed the view on this page: do not open it again here
 
   function tvKey(k) {
+    if (tv.modal) { if (k === K.BACK) tvTrailerClose(); return; }
+    if (tv.sp) { tvSpKey(k); return; }
     switch (k) {
       case K.BACK:
         if (tv.searchInput) { tvSearchCancel(); return; }
         if (tv.dd) { tvDdClose(); tvShow(); return; }
+        if (tv.fav) { tvOpen(false, true); return; }       // Favorites: back to the page's view
         tvDismiss();
         return;
       case K.RED: tvClose(); openMenu(); return;
-      case K.GREEN: tvClose(); openVideos(); return;
+      case K.GREEN:                                          // on a movie or show: favorite
+        if (!tv.top && tv.rows.length) {
+          var gi = tv.rows[tv.r].items[tv.c[tv.r]];
+          if (gi.key) { favToggle(gi); return; }
+        }
+        tvClose(); openVideos(); return;
       case K.BLUE: tvClose(); fsMain(); return;
     }
     if (tv.top) tvTopKey(k); else tvRowKey(k);
@@ -2125,6 +2460,7 @@
     var lastHref = location.href, tries = 0;
     if (tvWanted()) tvOpen(true);
     setInterval(function () {
+      progWatch();
       if (location.href !== lastHref) { lastHref = location.href; tries = 0; }
       if (tv && tv.pending) {
         if (location.href === tv.pending) {              // no new page (yet)
@@ -2336,6 +2672,9 @@
     try { st.cursor = localStorage.getItem('tvb.cursor') !== '0'; } catch (e) { st.cursor = true; }
     cursorEl = mk('div', S.cursor);
     document.documentElement.appendChild(cursorEl);
+    menuBtn = mk('div', TVS.menuBtn, '☰  Menu');
+    menuBtn.addEventListener('click', function (e) { stop(e); openMenu(); }, true);
+    document.documentElement.appendChild(menuBtn);
     cx = Math.round(window.innerWidth / 2);
     cy = Math.round(window.innerHeight / 2);
     placeCursor();
