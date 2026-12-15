@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.10.1';
+  var VERSION = '2.10.3';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -1676,6 +1676,12 @@
   var KIT_LIST_SEL = Object.keys(KIT_LISTS).map(function (c) { return 'div.' + c; }).join(', ');
   var KIT_CARD_SEL = Object.keys(KIT_LISTS).map(function (c) { return 'div.' + c + ' div.cflip[data-href]'; }).join(', ');
 
+  // The site's "My Lists" menu item, also with an icon, a count or a submenu ("My Lists (3) ▾").
+  function isMyLists(n) {
+    return /^mylists?/.test(n.label.toLowerCase().replace(/[^a-z]/g, '')) ||
+      /\/my[-_]?lists?(\/|\?|#|$)/i.test(n.href || '');
+  }
+
   function kitList() { return document.querySelector(KIT_CARD_SEL); }
 
   // The default title of a media list: by its class.
@@ -1938,10 +1944,13 @@
     var searchUrl = nav.length && (kitList() || isKitSite()) ? location.protocol + '//' + location.host + '/search/' : '';
     if (searchUrl) {
       if (fav) for (var m0 = 0; m0 < nav.length; m0++) nav[m0].on = false;
-      // The site's own "My List" becomes Favorites, in its place; otherwise Favorites goes last.
+      // The site's own "My Lists" (or "My List") becomes Favorites, in its place; otherwise Favorites goes last.
+      // Every copy is removed (sites often have a desktop and a mobile menu); Favorites takes the first place.
       var favItem = { label: '♥  Favorites', href: '', fav: true, on: !!fav, sub: [] }, mine = -1;
-      for (var m1 = 0; m1 < nav.length; m1++) if (/^my\s*list$/i.test(nav[m1].label.replace(/^\s+|\s+$/g, ''))) mine = m1;
-      if (mine >= 0) nav.splice(mine, 1, favItem); else nav.push(favItem);
+      for (var m1 = nav.length - 1; m1 >= 0; m1--) {
+        if (isMyLists(nav[m1])) { nav.splice(m1, 1); mine = m1; }
+      }
+      if (mine >= 0) nav.splice(mine, 0, favItem); else nav.push(favItem);
     }
     // The module menu (Red key) as a button, for remotes without easy color keys.
     nav.unshift({ label: '☰  Menu', href: '', menu: true, on: false, sub: [] });
