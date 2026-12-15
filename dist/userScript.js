@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.10.0';
+  var VERSION = '2.10.1';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -1938,7 +1938,10 @@
     var searchUrl = nav.length && (kitList() || isKitSite()) ? location.protocol + '//' + location.host + '/search/' : '';
     if (searchUrl) {
       if (fav) for (var m0 = 0; m0 < nav.length; m0++) nav[m0].on = false;
-      nav.push({ label: '♥  Favorites', href: '', fav: true, on: !!fav, sub: [] });
+      // The site's own "My List" becomes Favorites, in its place; otherwise Favorites goes last.
+      var favItem = { label: '♥  Favorites', href: '', fav: true, on: !!fav, sub: [] }, mine = -1;
+      for (var m1 = 0; m1 < nav.length; m1++) if (/^my\s*list$/i.test(nav[m1].label.replace(/^\s+|\s+$/g, ''))) mine = m1;
+      if (mine >= 0) nav.splice(mine, 1, favItem); else nav.push(favItem);
     }
     // The module menu (Red key) as a button, for remotes without easy color keys.
     nav.unshift({ label: '☰  Menu', href: '', menu: true, on: false, sub: [] });

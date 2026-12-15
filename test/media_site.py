@@ -112,7 +112,7 @@ def navbar(path):
             '<li class="nav-item">%s</li>'
             '<li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="#">Movies</a><div class="dropdown-menu">%s</div></li>'
             '<li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="/series/all">Series</a><div class="dropdown-menu">%s</div></li>'
-            '<li class="nav-item">%s</li></ul>'
+            '<li class="nav-item">%s</li><li class="nav-item"><a class="nav-link" href="/mylist">My List</a></li></ul>'
             '<form class="search" onsubmit="location.href=\'/search/\'+encodeURIComponent(this.q.value);return false">'
             '<input name="q" placeholder="Search"></form></nav>'
             % (link('/', 'Home'), movies, series, link('/top', 'Top rated')))
