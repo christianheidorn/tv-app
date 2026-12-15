@@ -8,3 +8,6 @@
 *.wgt
 .buildResult/
 .sign/
+
+# Browser profile of tools/tv-runner.mjs
+.tv-runner-profile/

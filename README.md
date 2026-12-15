@@ -65,6 +65,7 @@ docs/                   Home screen (portal), published with GitHub Pages
   portal.css
   portal.js
 scripts/configure.sh    Writes your GitHub Pages address into the module
+tools/tv-runner.mjs     Runs the module on a computer, as TizenBrew does on the TV
 test/                   Local test site with a cross-origin frame
 app/                    Version 1: standalone Tizen app with frames (see below)
 ```
@@ -128,6 +129,33 @@ https://purge.jsdelivr.net/gh/YOUR-GITHUB-USER/tv-app@main/package.json
 Changes to the home screen (`docs/`) are live after GitHub Pages has published them (approximately 1 minute).
 
 ## Test on a computer
+
+### TV runner (any site, like TizenBrew)
+
+The runner starts Chrome and adds `dist/userScript.js` to each page and frame, in the same way as TizenBrew on the TV (Chrome DevTools Protocol, `Runtime.executionContextCreated`). It uses the script from this folder, not from jsDelivr. You do not have to publish a change before you test it.
+
+```bash
+npm run tv
+```
+
+To start on a site directly:
+
+```bash
+npm run tv -- https://archive.org
+```
+
+- The home screen comes from `docs/` in this folder. Yellow and "Home" open it. Use `--remote-portal` for the published home screen.
+- The page sees a 1920 × 1080 TV screen. The window is 1280 × 720 (`--size WxH` changes it).
+- Like the TV, the page sees no mouse: `(hover: none)` and `(pointer: none)`. Use `--mouse` to turn this off.
+- `--tv-ua` sends a Samsung Tizen TV user agent.
+- Keys: arrows, Enter = OK, Esc = Back, Option+1 to Option+4 (or fn+F1 to fn+F4) = Red, Green, Yellow, Blue.
+- When you save `dist/userScript.js`, the page loads again with the new script.
+- Script errors show in the terminal.
+- Needs Node 22 or newer and Google Chrome. The browser profile is in `.tv-runner-profile/` (Git ignores it), so sign-ins stay between runs.
+
+Limits: Chrome on the computer is much newer than the TV browser, and video formats, DRM and full screen are different. Always do the last test on the TV. `--chrome PATH` can start an older Chromium.
+
+### Test site
 
 The test site has a video, links, a text field and a cross-origin frame (other port) with a second video and an HLS request.
 

@@ -6,6 +6,9 @@
   "packageType": "mods",
   "websiteURL": "https://christianheidorn.github.io/tv-app/",
   "main": "dist/userScript.js",
+  "scripts": {
+    "tv": "node tools/tv-runner.mjs"
+  },
   "keys": [
     "ColorF0Red",
     "ColorF1Green",
