@@ -1,0 +1,167 @@
+"""Test site for the TV view site layout: an invented media site with the markup
+of the real sites (ul.navbar-nav with dropdown-menu, div.contentList with
+div.cflip cards, ul.pagination with data-p, search at /search/<term>).
+
+    python3 test/media_site.py 8083
+
+Routes: /  /movies/<genre>  /series/<genre>  /top  /search/<term>  /watch/<id>
+Lists have 24 cards per page and take ?page=N. /poster/<id>.svg draws a poster.
+/dist/ and /test/ serve the project files (the module script, the test clip).
+"""
+import html, http.server, os, sys, urllib.parse
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+W1 = ['Quiet', 'Glass', 'Northern', 'Paper', 'Silver', 'Hidden', 'Last', 'Electric', 'Salt', 'Winter', 'Golden', 'Lost']
+W2 = ['Harbor', 'Mountain', 'Lights', 'Garden', 'Signal', 'River', 'Summer', 'Atlas', 'Orchard', 'Station', 'Tide', 'Compass']
+MOVIES = ['action', 'comedy', 'drama', 'horror', 'sci-fi', 'documentary']
+SERIES = ['crime', 'fantasy', 'reality']
+PER_PAGE = 24
+
+
+def title(i):
+    return 'The %s %s' % (W1[i % 12], W2[(i * 5 + 3 + i // 12) % 12])
+
+
+def year(i):
+    return 1984 + (i * 7) % 41
+
+
+def rating(i):
+    return '%.1f' % (5 + (i * 37 % 45) / 10)
+
+
+def ids(kind):
+    seed = sum(map(ord, kind))
+    return [(seed * 13 + n * 17) % 400 for n in range(100 if kind != 'top' else 60)]
+
+
+def poster(i):
+    hue = (i * 47) % 360
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">'
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(%d,70%%,55%%)"/>'
+            '<stop offset="1" stop-color="hsl(%d,60%%,16%%)"/></linearGradient></defs>'
+            '<rect width="400" height="600" fill="url(#g)"/>'
+            '<circle cx="%d" cy="%d" r="%d" fill="rgba(255,255,255,.18)"/>'
+            '<rect x="40" y="430" width="%d" height="16" rx="8" fill="rgba(255,255,255,.35)"/></svg>'
+            % (hue, (hue + 70) % 360, 120 + i % 160, 120 + i % 220, 50 + i % 60, 140 + i % 180))
+
+
+def card(i):
+    return ('<div class="cflip" data-href="/watch/%d"><div class="cflip-inner"><div class="cardthumb">'
+            '<img src="/poster/%d.svg" alt="">'
+            '<div class="card-badge top"><span>%d</span></div>'
+            '<div class="card-badge bottom">%s</div></div>'
+            '<div class="card-footer">%s</div></div></div>' % (i, i, year(i), rating(i), html.escape(title(i))))
+
+
+def content_list(items):
+    return '<div class="contentList">%s</div>' % ''.join(card(i) for i in items)
+
+
+def pagination(page, pages):
+    if pages < 2:
+        return ''
+    li = ['<li class="page-item%s" data-p="%d"><span class="page-link">&laquo;</span></li>' % (' disabled' if page == 1 else '', max(1, page - 1))]
+    for p in range(1, pages + 1):
+        li.append('<li class="page-item%s" data-p="%d"><span class="page-link">%d</span></li>' % (' active' if p == page else '', p, p))
+    li.append('<li class="page-item%s" data-p="%d"><span class="page-link">&raquo;</span></li>' % (' disabled' if page == pages else '', min(pages, page + 1)))
+    return '<ul class="pagination">%s</ul>' % ''.join(li)
+
+
+def navbar(path):
+    def link(href, label):
+        return '<a class="nav-link%s" href="%s">%s</a>' % (' active' if path == href else '', href, label)
+    movies = ''.join(link('/movies/' + g, g.title()) for g in MOVIES)
+    series = ''.join(link('/series/' + g, g.title()) for g in SERIES)
+    return ('<nav class="navbar"><a class="navbar-brand" href="/">CineShelf</a><ul class="navbar-nav">'
+            '<li class="nav-item">%s</li>'
+            '<li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="#">Movies</a><div class="dropdown-menu">%s</div></li>'
+            '<li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="/series/all">Series</a><div class="dropdown-menu">%s</div></li>'
+            '<li class="nav-item">%s</li></ul>'
+            '<form class="search" onsubmit="location.href=\'/search/\'+encodeURIComponent(this.q.value);return false">'
+            '<input name="q" placeholder="Search"></form></nav>'
+            % (link('/', 'Home'), movies, series, link('/top', 'Top rated')))
+
+
+CSS = '''body{margin:0;font:14px sans-serif;background:#f4f4f4}
+.navbar{display:flex;align-items:center;gap:16px;background:#222;padding:8px 16px}
+.navbar a{color:#ddd;text-decoration:none}.navbar-brand{font-weight:bold;color:#fff!important}
+.navbar-nav{display:flex;list-style:none;margin:0;padding:0;gap:4px}.nav-item{position:relative}
+.nav-item>.nav-link{display:block;padding:6px 10px}.nav-link.active{color:#fff;font-weight:bold}
+.dropdown-menu{display:none;position:absolute;top:100%;left:0;background:#333;padding:6px 0;min-width:140px;z-index:5}
+.dropdown:hover .dropdown-menu{display:block}.dropdown-menu .nav-link{display:block;padding:6px 12px}
+.search{margin-left:auto}main{padding:8px 16px}h2{margin:16px 0 8px}
+.contentList{display:flex;flex-wrap:wrap;gap:10px}.cflip{width:120px;cursor:pointer}
+.cardthumb{position:relative}.cardthumb img{width:120px;height:180px;display:block}
+.card-badge{position:absolute;left:4px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 4px}
+.card-badge.top{top:4px}.card-badge.bottom{bottom:4px}.card-footer{font-size:12px;padding:4px 0}
+.pagination{display:flex;list-style:none;padding:0;gap:4px}.page-item{border:1px solid #aaa;padding:4px 10px;cursor:pointer}
+.page-item.active{background:#222;color:#fff}.page-item.disabled{color:#aaa}'''
+
+JS = '''document.addEventListener('click', function (e) {
+  var c = e.target.closest('.cflip'); if (c) location.href = c.getAttribute('data-href');
+  var p = e.target.closest('.page-item[data-p]');
+  if (p && !p.classList.contains('disabled')) location.href = location.pathname + '?page=' + p.getAttribute('data-p');
+});'''
+
+
+def page(path, title_text, body):
+    return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>%s · CineShelf</title>'
+            '<style>%s</style><script src="/dist/userScript.js"></script></head><body>%s<main>%s</main>'
+            '<script>%s</script></body></html>' % (html.escape(title_text), CSS, navbar(path), body, JS))
+
+
+def list_page(path, heading, items, page_no):
+    pages = max(1, (len(items) + PER_PAGE - 1) // PER_PAGE)
+    page_no = min(max(1, page_no), pages)
+    shown = items[(page_no - 1) * PER_PAGE:page_no * PER_PAGE]
+    body = '<h2>%s</h2>%s%s%s' % (html.escape(heading), pagination(page_no, pages), content_list(shown), pagination(page_no, pages))
+    return page(path, heading, body)
+
+
+def route(path, query):
+    page_no = int((query.get('page') or ['1'])[0] or 1)
+    parts = [urllib.parse.unquote(p) for p in path.strip('/').split('/')] if path != '/' else []
+    if not parts:
+        body = ''.join('<h2>%s</h2>%s' % (h, content_list(ids(k)[:14])) for h, k in
+                       [('Trending now', 'trend'), ('New releases', 'new'), ('Because you watched The Salt Atlas', 'salt')])
+        return page(path, 'Home', body)
+    if parts[0] in ('movies', 'series') and len(parts) == 2:
+        return list_page(path, '%s: %s' % (parts[0].title(), parts[1].title()), ids(parts[1]), page_no)
+    if parts == ['top']:
+        return list_page(path, 'Top rated', ids('top'), page_no)
+    if parts[0] == 'search' and len(parts) == 2:
+        term = parts[1].lower()
+        found = [i for i in range(400) if term in title(i).lower() or term == str(year(i))]
+        return list_page(path, 'Results for "%s" (%d)' % (parts[1], len(found)), found, page_no)
+    if parts[0] == 'watch' and len(parts) == 2 and parts[1].isdigit():
+        i = int(parts[1])
+        return page(path, title(i), '<h2>%s (%d) · %s</h2><video src="/test/clip.mp4" controls width="640"></video>' % (html.escape(title(i)), year(i), rating(i)))
+    return None
+
+
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=ROOT, **k)
+
+    def do_GET(self):
+        u = urllib.parse.urlsplit(self.path)
+        if u.path.startswith(('/dist/', '/test/')):
+            return super().do_GET()
+        if u.path.startswith('/poster/') and u.path.endswith('.svg'):
+            return self.reply(poster(int(u.path[8:-4] or 0)), 'image/svg+xml')
+        doc = route(u.path, urllib.parse.parse_qs(u.query))
+        if doc is None:
+            return self.send_error(404)
+        self.reply(doc, 'text/html; charset=utf-8')
+
+    def reply(self, text, ctype):
+        data = text.encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+http.server.ThreadingHTTPServer(('', int(sys.argv[1]) if len(sys.argv) > 1 else 8083), H).serve_forever()

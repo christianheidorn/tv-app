@@ -23,7 +23,7 @@
   var IS_TOP = false;
   try { IS_TOP = window.top === window.self; } catch (e) { IS_TOP = false; }
 
-  var VERSION = '2.4.0';
+  var VERSION = '2.5.0';
   var TAG = 'tvb1';
   var Z = '2147483647';
   var K = {
@@ -906,7 +906,7 @@
     var ae = document.activeElement;
     if (st.mode === 'tv' && tv && tv.searchInput && ae === tv.searchInput) {
       if (k === K.ENTER || k === K.IME_DONE) { stop(e); tvSearchSend(); return; }
-      if (k === K.BACK || k === K.IME_CANCEL || k === K.DOWN) { stop(e); tvSearchCancel(); if (k === K.DOWN) tvMove(1, 0); return; }
+      if (k === K.BACK || k === K.IME_CANCEL || k === K.DOWN) { stop(e); tvSearchCancel(); if (k === K.DOWN) tvKey(K.DOWN); return; }
       if (!isColor(k)) return;                                       // typing
     }
     if (ae && ae.__tvbSynthetic) return;                             // our Enter for the site's search field
@@ -1263,10 +1263,10 @@
       background: 'linear-gradient(90deg, rgba(11,13,18,.95) 0%, rgba(11,13,18,.55) 45%, rgba(11,13,18,0) 75%), linear-gradient(0deg, #0b0d12 0%, rgba(11,13,18,0) 45%)'
     },
     heroArt: {
-      position: 'absolute', left: '5vw', top: '6vh', 'border-radius': '.6vw', 'background-size': 'cover',
+      position: 'absolute', left: '5vw', top: '10vh', 'border-radius': '.6vw', 'background-size': 'cover',
       'background-position': 'center', 'background-repeat': 'no-repeat', 'box-shadow': '0 1vw 3vw rgba(0,0,0,.7)', 'background-color': '#1b2130'
     },
-    heroText: { position: 'absolute', top: '9vh', right: '8vw' },
+    heroText: { position: 'absolute', top: '12vh', right: '8vw' },
     heroKicker: { color: '#4da3ff', 'font-size': '1.1vw', 'font-weight': 'bold', 'letter-spacing': '.15vw', 'text-transform': 'uppercase' },
     heroTitle: { 'font-size': '3.2vw', 'font-weight': 'bold', 'line-height': '1.1', margin: '.8vw 0 1vw', 'max-height': '7.2vw', overflow: 'hidden' },
     heroSub: { color: '#b8bfcc', 'font-size': '1.2vw', 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' },
@@ -1276,7 +1276,34 @@
       background: 'rgba(255,255,255,.16)', color: '#fff', 'font-size': '1.2vw', 'font-weight': 'bold'
     },
     pillMain: { background: '#fff', color: '#0b0d12' },
-    brand: { position: 'absolute', top: '3vh', left: '5vw', 'font-size': '1.2vw', color: '#8a93a6' },
+    // Menu bar: the site name, the site's menu items, and search at the right.
+    navWrap: { position: 'absolute', top: '2.4vh', left: '5vw', right: '33vw', overflow: 'hidden' },
+    navTrack: { 'white-space': 'nowrap', transition: 'transform .25s' },
+    brand: { display: 'inline-block', 'vertical-align': 'middle', 'margin-right': '1.6vw', 'font-size': '1.2vw', color: '#8a93a6' },
+    navItem: {
+      display: 'inline-block', 'vertical-align': 'middle', padding: '.6vw 1.2vw', 'margin-right': '.4vw',
+      border: '.15vw solid transparent', 'border-radius': '2vw', background: 'transparent', color: '#cfd5e2', 'font-size': '1.2vw', 'font-weight': 'normal'
+    },
+    navCur: { color: '#fff', 'font-weight': 'bold' },
+    navOn: { background: '#fff', color: '#0b0d12' },
+    dd: {
+      position: 'absolute', top: '9vh', 'min-width': '16vw', 'max-height': '62vh', overflow: 'hidden', padding: '.6vw 0',
+      background: '#1b2130', 'border-radius': '.6vw', 'box-shadow': '0 1vw 3vw rgba(0,0,0,.8)'
+    },
+    ddIn: { transition: 'transform .2s' },
+    ddItem: { padding: '.7vw 1.6vw', 'font-size': '1.2vw', 'white-space': 'nowrap', background: 'transparent', color: '#cfd5e2', 'font-weight': 'normal' },
+    badge: {
+      position: 'absolute', top: '.5vw', left: '.5vw', padding: '.15vw .5vw', 'border-radius': '.3vw',
+      background: 'rgba(0,0,0,.72)', 'font-size': '.85vw', 'font-weight': 'bold', 'white-space': 'pre'
+    },
+    star: { display: 'inline', color: '#ffd34d' },
+    clamp: { display: '-webkit-box', '-webkit-box-orient': 'vertical', '-webkit-line-clamp': '2', overflow: 'hidden' },
+    pageCard: {
+      display: 'inline-block', 'vertical-align': 'top', position: 'relative', 'margin-right': '1vw', padding: '1.2vw 2.2vw',
+      'border-radius': '.5vw', background: '#1b2130', 'font-size': '1.5vw', 'font-weight': 'bold', transition: 'transform .15s, box-shadow .15s'
+    },
+    pageCur: { background: '#4da3ff', color: '#0b0d12' },
+    empty: { position: 'absolute', top: '50vh', left: '5vw', color: '#8a93a6', 'font-size': '1.4vw' },
     search: {
       position: 'absolute', top: '2.4vh', right: '5vw', width: '26vw', padding: '.6vw 1.2vw',
       'border-radius': '2vw', background: 'rgba(255,255,255,.12)', color: '#cfd5e2', 'font-size': '1.2vw',
@@ -1284,7 +1311,7 @@
     },
     searchOn: { border: '.15vw solid #fff', background: 'rgba(255,255,255,.22)', color: '#fff' },
     input: {
-      display: 'inline-block', width: '100%', background: 'transparent', border: '0', outline: 'none',
+      display: 'inline-block', width: '88%', background: 'transparent', border: '0', outline: 'none',
       color: '#fff', 'font-size': '1.2vw', 'font-family': FONT
     },
     rows: { position: 'absolute', top: '44vh', left: '0', right: '0', bottom: '0', overflow: 'hidden' },
@@ -1453,17 +1480,151 @@
     return null;
   }
 
+  /* ----- Site layout -----
+   * Some sites share one markup. The TV view reads it directly:
+   *   menu:   ul.navbar-nav > li > a.nav-link, submenus in div.dropdown-menu (a.nav-link)
+   *   media:  div.contentList > div.cflip[data-href] with .cardthumb img (portrait poster),
+   *           .card-badge.top span (year), .card-badge.bottom (rating), .card-footer (title)
+   *   pages:  ul.pagination > li.page-item[data-p]; the page is <list URL>?page=N
+   *   search: <site>/search/<term>
+   */
+  var KIT_KEY = 'tvb.kit.';          // localStorage: this site has the layout (for its search URL)
+
+  function txt(el) { return el ? cleanText(el.textContent) : ''; }
+
+  function navHref(a) {
+    var h = a && a.getAttribute('href');
+    if (!h || h.charAt(0) === '#' || /^javascript:/i.test(h)) return '';
+    return a.href;
+  }
+
+  function isCurrent(a) {
+    var h = navHref(a);
+    return !!a && (/(^|\s)active(\s|$)/.test(a.className || '') || (!!h && h.split('#')[0] === location.href.split('#')[0]));
+  }
+
+  function inDropdown(el, stopAt) {
+    for (; el && el !== stopAt; el = el.parentNode) if (/(^|\s)dropdown-menu(\s|$)/.test(el.className || '')) return true;
+    return false;
+  }
+
+  // The site menu: [{ label, href, on, sub: [{ label, href, on }] }]
+  function kitNav() {
+    var uls = document.querySelectorAll('ul.navbar-nav'), out = [], seen = {};
+    for (var u = 0; u < uls.length; u++) {
+      for (var li = uls[u].firstElementChild; li; li = li.nextElementSibling) {
+        if (li.tagName !== 'LI') continue;
+        var links = li.querySelectorAll('a.nav-link, .dropdown-menu a.dropdown-item'), main = null, sub = [], subSeen = {};
+        for (var j = 0; j < links.length; j++) {
+          var a = links[j];
+          if (!inDropdown(a, li)) { if (!main) main = a; continue; }
+          var h = navHref(a), l = txt(a);
+          if (!h || !l || subSeen[h]) continue;
+          subSeen[h] = true;
+          sub.push({ label: l, href: h, on: isCurrent(a) });
+        }
+        var label = txt(main) || (sub.length ? txt(li.firstElementChild) : '');
+        var href = navHref(main);
+        if (!label || (!href && !sub.length)) continue;
+        if (href && sub.length && !subSeen[href]) sub.unshift({ label: label, href: href, on: isCurrent(main) });
+        var key = label + ' ' + href;
+        if (seen[key]) continue;           // the same menu twice (desktop and mobile)
+        seen[key] = true;
+        var on = isCurrent(main);
+        for (var s = 0; s < sub.length; s++) if (sub[s].on) on = true;
+        out.push({ label: label, href: href, on: on, sub: sub });
+      }
+    }
+    return out;
+  }
+
+  function kitList() { return document.querySelector('div.contentList div.cflip[data-href]'); }
+
+  function isKitSite() {
+    try { return localStorage.getItem(KIT_KEY + location.host) === '1'; } catch (e) { return false; }
+  }
+
+  function pageUrl(p) {
+    var u = location.href.split('#')[0], q = u.indexOf('?'), keep = [];
+    var parts = q < 0 ? [] : u.slice(q + 1).split('&');
+    for (var i = 0; i < parts.length; i++) if (parts[i] && !/^page=/.test(parts[i])) keep.push(parts[i]);
+    keep.push('page=' + encodeURIComponent(p));
+    return (q < 0 ? u : u.slice(0, q)) + '?' + keep.join('&');
+  }
+
+  function kitPages() {
+    var lis = document.querySelectorAll('ul.pagination li.page-item'), out = [], seen = {};
+    for (var i = 0; i < lis.length; i++) {
+      var li = lis[i], pe = li.hasAttribute('data-p') ? li : li.querySelector('[data-p]');
+      var p = pe && pe.getAttribute('data-p');
+      if (!p || /(^|\s)disabled(\s|$)/.test(li.className)) continue;
+      var label = txt(li) || p;
+      if (seen[label + ' ' + p]) continue;  // the same page numbers above and below the list
+      seen[label + ' ' + p] = true;
+      out.push({ label: label, title: label === p ? 'Page ' + p : label + '  (page ' + p + ')', href: pageUrl(p),
+        img: '', page: true, on: /(^|\s)active(\s|$)/.test(li.className) });
+    }
+    return out;
+  }
+
+  // Rows from the media lists. One list (results) is a grid; several lists (a home page) are one row each.
+  function kitRows() {
+    var lists = document.querySelectorAll('div.contentList'), found = [];
+    for (var l = 0; l < lists.length; l++) {
+      var cs = lists[l].querySelectorAll('div.cflip[data-href]'), items = [];
+      for (var i = 0; i < cs.length; i++) {
+        var c = cs[i], thumb = c.querySelector('.cardthumb') || c, img = imageOf(thumb);
+        var title = txt(c.querySelector('.card-footer'));
+        if (!title && img && img.el.getAttribute) title = cleanText(img.el.getAttribute('alt'));
+        items.push({ href: absUrl(c.getAttribute('data-href')), img: img ? img.url : '', title: title,
+          year: txt(c.querySelector('.card-badge.top span') || c.querySelector('.card-badge.top')),
+          rating: txt(c.querySelector('.card-badge.bottom')), media: true, wide: false });
+      }
+      if (items.length) found.push({ title: headingBefore(lists[l]) || 'Results', items: items });
+    }
+    if (!found.length) return null;
+    try { localStorage.setItem(KIT_KEY + location.host, '1'); } catch (e) { /* ignore */ }
+    var rows = [];
+    if (found.length === 1) {
+      var all = found[0].items, cw = 20 * window.innerHeight / 100 * 2 / 3, gap = window.innerWidth / 100;
+      var per = Math.max(1, Math.floor((window.innerWidth * 0.9 + gap) / (cw + gap)));
+      for (var k = 0; k < all.length; k += per) {
+        var part = all.slice(k, k + per);
+        for (var n = 0; n < part.length; n++) part[n].n = k + n + 1;
+        rows.push({ title: found[0].title, items: part, wide: false, group: 1, total: all.length,
+          count: (k + 1) + '–' + (k + part.length) + ' of ' + all.length });
+      }
+    } else {
+      for (var f = 0; f < found.length; f++) rows.push({ title: found[f].title, items: found[f].items, wide: false });
+    }
+    var pages = kitPages();
+    if (pages.length) rows.push({ title: 'Pages', items: pages, pages: true });
+    return rows;
+  }
+
   function tvOpen(quiet) {
-    var cards = findCards();
-    if (cards.length < 2) {
+    var rows = kitRows(), nav = kitNav();
+    if (!rows) {
+      var cards = findCards();
+      rows = cards.length >= 2 ? buildRows(cards) : [];
+    }
+    // Without cards the view opens only on request, and only for its menu bar.
+    if (!rows.length && (quiet || !nav.length)) {
       if (!quiet) toast('No cards with pictures found on this page. Try "Links on this page".');
       return false;
     }
     closePanel(true);
     tvClose(true);
-    var rows = buildRows(cards);
-    tv = { rows: rows, r: 0, c: [], tx: [], search: findSearch(), inSearch: false, painted: {} };
-    for (var i = 0; i < rows.length; i++) { tv.c.push(0); tv.tx.push(0); }
+    var searchUrl = nav.length && (kitList() || isKitSite()) ? location.protocol + '//' + location.host + '/search/' : '';
+    tv = { rows: rows, r: 0, c: [], tx: [], nav: nav, top: !rows.length, ti: 0, navTx: 0,
+      searchUrl: searchUrl, search: searchUrl ? null : findSearch(), dd: null };
+    for (var i = 0; i < rows.length; i++) {
+      var c0 = 0;
+      for (var j = 0; j < rows[i].items.length; j++) if (rows[i].items[j].on) c0 = j;
+      tv.c.push(c0);
+      tv.tx.push(0);
+    }
+    for (var n = 0; n < nav.length; n++) if (nav[n].on) tv.ti = n;
 
     var box = mk('div', TVS.box);
     var hero = mk('div', TVS.hero);
@@ -1486,11 +1647,6 @@
     tv.heroText.appendChild(tv.heroSub);
     tv.heroText.appendChild(keys);
     hero.appendChild(tv.heroText);
-    hero.appendChild(mk('div', TVS.brand, 'TV view · ' + location.hostname.replace(/^www\./, '')));
-    if (tv.search) {
-      tv.searchEl = mk('div', TVS.search, '⌕  Search this site');
-      hero.appendChild(tv.searchEl);
-    }
     box.appendChild(hero);
 
     var rowsEl = mk('div', TVS.rows);
@@ -1501,15 +1657,30 @@
     for (var r = 0; r < rows.length; r++) {
       var rowEl = mk('div', TVS.row);
       var title = mk('div', TVS.rowTitle, rows[r].title);
-      title.appendChild(mk('span', TVS.rowCount, String(rows[r].items.length)));
+      title.appendChild(mk('span', TVS.rowCount, rows[r].count || String(rows[r].items.length)));
       rowEl.appendChild(title);
       var track = mk('div', TVS.track);
       var list = [];
       for (var c = 0; c < rows[r].items.length; c++) {
-        var it = rows[r].items[c];
-        var card = mk('div', TVS.card);
-        css(card, { width: Math.round(rows[r].wide ? cardH * 16 / 9 : cardH * 2 / 3) + 'px' });
-        if (it.title && rows[r].wide) card.appendChild(mk('div', TVS.cardLabel, it.title));
+        var it = rows[r].items[c], card;
+        if (it.page) {
+          card = mk('div', TVS.pageCard, it.label);
+          if (it.on) css(card, TVS.pageCur);
+        } else {
+          card = mk('div', TVS.card);
+          css(card, { width: Math.round(rows[r].wide ? cardH * 16 / 9 : cardH * 2 / 3) + 'px' });
+          if (it.title && rows[r].wide) card.appendChild(mk('div', TVS.cardLabel, it.title));
+          if (it.title && it.media) {
+            var lab = css(mk('div', TVS.cardLabel), { 'max-height': 'none' });
+            lab.appendChild(mk('div', TVS.clamp, it.title));
+            card.appendChild(lab);
+          }
+          if (it.year || it.rating) {
+            var bd = mk('div', TVS.badge, it.year ? it.year + (it.rating ? '  ' : '') : '');
+            if (it.rating) bd.appendChild(mk('span', TVS.star, '★ ' + it.rating));
+            card.appendChild(bd);
+          }
+        }
         track.appendChild(card);
         list.push(card);
       }
@@ -1520,7 +1691,24 @@
     }
     rowsEl.appendChild(tv.rowsIn);
     box.appendChild(rowsEl);
-    box.appendChild(mk('div', TVS.keys, 'Arrows: move · FF/RW: 5 cards · OK: open · Red: menu · Back: close'));
+    if (!rows.length) box.appendChild(mk('div', TVS.empty, 'No lists on this page. Choose a menu item above.'));
+
+    tv.navWrap = mk('div', TVS.navWrap);
+    tv.navTrack = mk('div', TVS.navTrack);
+    tv.navTrack.appendChild(mk('span', TVS.brand, (nav.length ? '' : 'TV view · ') + location.hostname.replace(/^www\./, '')));
+    tv.navEls = [];
+    for (var m = 0; m < nav.length; m++) {
+      var ne = mk('span', TVS.navItem, nav[m].label + (nav[m].sub.length ? '  ▾' : ''));
+      tv.navTrack.appendChild(ne);
+      tv.navEls.push(ne);
+    }
+    tv.navWrap.appendChild(tv.navTrack);
+    box.appendChild(tv.navWrap);
+    if (tv.search || tv.searchUrl) {
+      tv.searchEl = mk('div', TVS.search, '⌕  Search this site');
+      box.appendChild(tv.searchEl);
+    }
+    box.appendChild(mk('div', TVS.keys, 'Arrows: move · Up: site menu · OK: open · Red: menu · Back: close'));
     tv.el = box;
     document.documentElement.appendChild(box);
     lockScroll(true);
@@ -1543,56 +1731,127 @@
       var from = Math.max(0, tv.c[r] - 4), to = Math.min(tv.rows[r].items.length, tv.c[r] + 12);
       for (var c = from; c < to; c++) {
         var el = tv.cardEls[r][c];
-        if (el.__tvbPainted) continue;
+        if (el.__tvbPainted || !tv.rows[r].items[c].img) continue;
         el.__tvbPainted = true;
         css(el, { 'background-image': 'url("' + tv.rows[r].items[c].img.replace(/"/g, '%22') + '")' });
       }
     }
   }
 
+  // Keeps the selected element of a scrolled strip in view; returns the new offset.
+  function keepInView(pos, size, view, off, pad) {
+    if (pos + size - off > view - pad) off = pos + size - view + pad;
+    if (pos - off < pad) off = pos - pad;
+    return Math.max(0, off);
+  }
+
+  function tvShowTop() {
+    var n = tv.nav.length;
+    for (var i = 0; i < n; i++) {
+      css(tv.navEls[i], TVS.navItem);
+      if (tv.nav[i].on) css(tv.navEls[i], TVS.navCur);
+      if (tv.top && tv.ti === i) css(tv.navEls[i], TVS.navOn);
+    }
+    if (tv.searchEl) css(tv.searchEl, tv.top && tv.ti === n ? TVS.searchOn : TVS.search);
+    if (tv.top && tv.ti < n) {
+      var el = tv.navEls[tv.ti];
+      tv.navTx = keepInView(el.offsetLeft, el.offsetWidth, tv.navWrap.offsetWidth, tv.navTx, 0);
+      css(tv.navTrack, { transform: 'translateX(-' + tv.navTx + 'px)' });
+    }
+    if (tv.dd) {
+      for (var d = 0; d < tv.ddEls.length; d++) {
+        css(tv.ddEls[d], TVS.ddItem);
+        if (tv.dd.items[d].on) css(tv.ddEls[d], TVS.navCur);
+        if (d === tv.di) css(tv.ddEls[d], TVS.navOn);
+      }
+      var de = tv.ddEls[tv.di];
+      tv.ddTy = keepInView(de.offsetTop, de.offsetHeight, tv.dd.el.clientHeight, tv.ddTy, 0);
+      css(tv.ddIn, { transform: 'translateY(-' + tv.ddTy + 'px)' });
+    }
+  }
+
   function tvShow() {
-    var r = tv.r, c = tv.c[r], it = tv.rows[r].items[c];
+    tvShowTop();
+    if (!tv.rows.length) {
+      css(tv.heroArt, { display: 'none' });
+      css(tv.heroText, { left: '5vw' });
+      tv.heroKicker.textContent = 'Site menu';
+      tv.heroTitle.textContent = cleanText(document.title) || location.hostname;
+      tv.heroSub.textContent = shortUrl(location.href);
+      return;
+    }
+    var r = tv.r, c = tv.c[r], row = tv.rows[r], it = row.items[c];
     for (var i = 0; i < tv.cardEls.length; i++) {
       for (var j = 0; j < tv.cardEls[i].length; j++) {
-        var on = !tv.inSearch && i === r && j === tv.c[i];
+        var on = !tv.top && i === r && j === tv.c[i];
         if (on !== !!tv.cardEls[i][j].__tvbOn) {
           tv.cardEls[i][j].__tvbOn = on;
           css(tv.cardEls[i][j], on ? TVS.cardOn : { transform: 'none', 'box-shadow': 'none', 'z-index': 'auto' });
         }
       }
     }
-    if (tv.searchEl) css(tv.searchEl, tv.inSearch ? TVS.searchOn : TVS.search);
     // Rows: the selected row is the first one below the hero.
     css(tv.rowsIn, { transform: 'translateY(-' + (r * 27) + 'vh)' });
     // Cards: keep the selected card in view.
-    var card = tv.cardEls[r][c], track = tv.rowEls[r];
-    var pad = window.innerWidth * 0.05, left = card.offsetLeft, w = card.offsetWidth, tx = tv.tx[r];
+    var card = tv.cardEls[r][c], pad = window.innerWidth * 0.05, left = card.offsetLeft, w = card.offsetWidth, tx = tv.tx[r];
     if (left + w - tx > window.innerWidth - pad * 1.5) tx = left + w - window.innerWidth + pad * 1.5;
     if (left - tx < 0) tx = left;
     tv.tx[r] = Math.max(0, tx);
-    css(track, { transform: 'translateX(-' + tv.tx[r] + 'px)' });
+    css(tv.rowEls[r], { transform: 'translateX(-' + tv.tx[r] + 'px)' });
     // Hero: the selected card.
-    var bg = 'url("' + it.img.replace(/"/g, '%22') + '")';
+    var bg = it.img ? 'url("' + it.img.replace(/"/g, '%22') + '")' : 'none';
     css(tv.heroBg, { 'background-image': bg });
-    var ah = window.innerHeight * 0.34;
-    css(tv.heroArt, { 'background-image': bg, height: Math.round(ah) + 'px',
-      width: Math.round(tv.rows[r].wide ? ah * 16 / 9 : ah * 2 / 3) + 'px' });
-    css(tv.heroText, { left: (tv.rows[r].wide ? 5 + 34 * 16 / 9 * window.innerHeight / window.innerWidth + 3 : 5 + 34 * 2 / 3 * window.innerHeight / window.innerWidth + 3) + 'vw' });
-    tv.heroKicker.textContent = tv.rows[r].title + '  ·  ' + (c + 1) + ' / ' + tv.rows[r].items.length;
+    var ah = window.innerHeight * 0.32, aw = row.wide ? ah * 16 / 9 : ah * 2 / 3;
+    css(tv.heroArt, { display: it.img ? 'block' : 'none', 'background-image': bg, height: Math.round(ah) + 'px', width: Math.round(aw) + 'px' });
+    css(tv.heroText, { left: (it.img ? 5 + aw * 100 / window.innerWidth + 3 : 5) + 'vw' });
+    tv.heroKicker.textContent = row.title + '  ·  ' + (it.n || c + 1) + ' / ' + (row.total || row.items.length);
     tv.heroTitle.textContent = it.title || '(no title)';
-    tv.heroSub.textContent = shortUrl(it.href);
+    var info = [];
+    if (it.year) info.push(it.year);
+    if (it.rating) info.push('★ ' + it.rating);
+    tv.heroSub.textContent = info.length ? info.join('   ·   ') : it.page ? it.href.replace(/^https?:\/\//, '') : shortUrl(it.href);
     tvPaint();
   }
 
-  function tvActivate(it) {
+  function tvGo(href) {
     try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
-    var a = it.a;
     tvClose();
+    location.href = href;
+  }
+
+  function tvActivate(it) {
+    var a = it.a;
     // The site's own link first (single-page sites route it), the address second.
     if (a && document.documentElement.contains(a) && (a.target || '').toLowerCase() !== '_blank') {
+      try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
+      tvClose();
       try { a.click(); return; } catch (e) { /* fall through */ }
     }
-    location.href = it.href;
+    tvGo(it.href);
+  }
+
+  function tvDdOpen() {
+    var item = tv.nav[tv.ti], el = mk('div', TVS.dd), inner = mk('div', TVS.ddIn), els = [];
+    for (var i = 0; i < item.sub.length; i++) {
+      var e = mk('div', TVS.ddItem, item.sub[i].label);
+      inner.appendChild(e);
+      els.push(e);
+    }
+    el.appendChild(inner);
+    var left = tv.navEls[tv.ti].getBoundingClientRect().left;
+    css(el, { left: Math.round(Math.min(left, window.innerWidth * 0.78)) + 'px' });
+    tv.el.appendChild(el);
+    tv.dd = { el: el, items: item.sub };
+    tv.ddIn = inner;
+    tv.ddEls = els;
+    tv.ddTy = 0;
+    tv.di = 0;
+    for (var j = 0; j < item.sub.length; j++) if (item.sub[j].on) tv.di = j;
+  }
+
+  function tvDdClose() {
+    if (tv.dd && tv.dd.el.parentNode) tv.dd.el.parentNode.removeChild(tv.dd.el);
+    tv.dd = null;
   }
 
   function setValue(input, v) {
@@ -1614,7 +1873,8 @@
     return ok;
   }
 
-  // Search: our own field takes the text (TV keyboard), then fills in and sends the site's field.
+  // Search: our own field takes the text (TV keyboard). Then it opens the site's search
+  // address, or fills in and sends the site's field.
   function tvSearch() {
     var input = mk('input', TVS.input);
     input.setAttribute('type', 'text');
@@ -1626,9 +1886,10 @@
   }
 
   function tvSearchSend() {
-    var q = tv.searchInput ? tv.searchInput.value : '';
+    var q = tv.searchInput ? tv.searchInput.value.replace(/^\s+|\s+$/g, '') : '';
     var site = tv.search;
-    if (!q || !site) { tvSearchCancel(); return; }
+    if (!q || !(site || tv.searchUrl)) { tvSearchCancel(); return; }
+    if (tv.searchUrl) { tvGo(tv.searchUrl + encodeURIComponent(q)); return; }
     try { sessionStorage.setItem(TV_AUTO, '1'); } catch (e) { /* ignore */ }
     tvClose();
     try { site.focus(); } catch (e) { /* ignore */ }
@@ -1654,48 +1915,93 @@
     tvShow();
   }
 
-  function tvMove(dr, dc) {
-    if (tv.inSearch) {
-      if (dr > 0) { tv.inSearch = false; tvSearchCancel(); }
+  // Menu bar: Left/Right choose an item, OK opens it or its submenu, Down goes to the lists.
+  function tvTopKey(k) {
+    var n = tv.nav.length, last = n - (tv.searchEl ? 0 : 1);
+    if (tv.dd) {
+      switch (k) {
+        case K.UP: if (tv.di > 0) tv.di--; else tvDdClose(); break;
+        case K.DOWN: tv.di = Math.min(tv.dd.items.length - 1, tv.di + 1); break;
+        case K.LEFT: case K.RIGHT:
+          tvDdClose();
+          tv.ti = Math.max(0, Math.min(last, tv.ti + (k === K.LEFT ? -1 : 1)));
+          break;
+        case K.ENTER: tvGo(tv.dd.items[tv.di].href); return;
+      }
+      tvShow();
       return;
     }
-    if (dr < 0 && tv.r === 0 && tv.searchEl) { tv.inSearch = true; tvShow(); return; }
-    if (dr) tv.r = Math.max(0, Math.min(tv.rows.length - 1, tv.r + dr));
-    if (dc) tv.c[tv.r] = Math.max(0, Math.min(tv.rows[tv.r].items.length - 1, tv.c[tv.r] + dc));
+    switch (k) {
+      case K.LEFT: tv.ti = Math.max(0, tv.ti - 1); break;
+      case K.RIGHT: tv.ti = Math.min(last, tv.ti + 1); break;
+      case K.DOWN:
+        if (tv.ti < n && tv.nav[tv.ti].sub.length) { tvDdOpen(); break; }
+        if (tv.rows.length) tv.top = false;
+        break;
+      case K.ENTER:
+        if (tv.ti === n) { if (tv.searchInput) tvSearchSend(); else tvSearch(); return; }
+        if (tv.nav[tv.ti].sub.length) tvDdOpen(); else { tvGo(tv.nav[tv.ti].href); return; }
+        break;
+    }
     tvShow();
   }
 
+  function tvRowKey(k) {
+    var r = tv.r;
+    switch (k) {
+      case K.UP:
+        if (r > 0) tvMoveRow(-1);
+        else if (tv.nav.length || tv.searchEl) tv.top = true;
+        break;
+      case K.DOWN: tvMoveRow(1); break;
+      case K.LEFT: tv.c[r] = Math.max(0, tv.c[r] - 1); break;
+      case K.RIGHT: tv.c[r] = Math.min(tv.rows[r].items.length - 1, tv.c[r] + 1); break;
+      case K.FF: tv.c[r] = Math.min(tv.rows[r].items.length - 1, tv.c[r] + 5); break;
+      case K.RW: tv.c[r] = Math.max(0, tv.c[r] - 5); break;
+      case K.ENTER: tvActivate(tv.rows[r].items[tv.c[r]]); return;
+      default: if (isMedia(k)) mediaMain(k); return;
+    }
+    tvShow();
+  }
+
+  // In a grid (one list in several rows) Up/Down keep the column.
+  function tvMoveRow(d) {
+    var from = tv.r, to = Math.max(0, Math.min(tv.rows.length - 1, from + d));
+    if (to === from) return;
+    if (tv.rows[from].group && tv.rows[from].group === tv.rows[to].group) {
+      tv.c[to] = Math.min(tv.c[from], tv.rows[to].items.length - 1);
+    }
+    tv.r = to;
+  }
+
+  var tvDismissed = '';              // Back closed the view on this page: do not open it again here
+
   function tvKey(k) {
     switch (k) {
-      case K.UP: tvMove(-1, 0); break;
-      case K.DOWN: tvMove(1, 0); break;
-      case K.LEFT: tvMove(0, -1); break;
-      case K.RIGHT: tvMove(0, 1); break;
-      case K.FF: tvMove(0, 5); break;
-      case K.RW: tvMove(0, -5); break;
-      case K.ENTER:
-        if (tv.inSearch) { if (tv.searchInput) tvSearchSend(); else tvSearch(); }
-        else tvActivate(tv.rows[tv.r].items[tv.c[tv.r]]);
-        break;
       case K.BACK:
-        if (tv.inSearch && tv.searchInput) { tvSearchCancel(); break; }
+        if (tv.searchInput) { tvSearchCancel(); return; }
+        if (tv.dd) { tvDdClose(); tvShow(); return; }
+        tvDismissed = location.href;
         try { sessionStorage.removeItem(TV_AUTO); } catch (e) { /* ignore */ }
         tvClose();
-        break;
-      case K.RED: tvClose(); openMenu(); break;
-      case K.GREEN: tvClose(); openVideos(); break;
-      case K.BLUE: tvClose(); fsMain(); break;
-      default: if (isMedia(k)) mediaMain(k);
+        return;
+      case K.RED: tvClose(); openMenu(); return;
+      case K.GREEN: tvClose(); openVideos(); return;
+      case K.BLUE: tvClose(); fsMain(); return;
     }
+    if (tv.top) tvTopKey(k); else tvRowKey(k);
   }
 
   // After OK in the TV view the next page opens in the TV view too, when it has cards.
+  // Sites with the site layout (see kitRows) open it on each page with a media list, and
+  // never on other pages (a media page is for the video).
   // Single-page sites change the content without a new page: watch the address.
   function tvAutoWatch() {
     var lastHref = '', tries = 0;
     setInterval(function () {
       var on = false;
-      try { on = sessionStorage.getItem(TV_AUTO) === '1'; } catch (e) { /* ignore */ }
+      if (kitList() || isKitSite()) on = !!kitList() && tvDismissed !== location.href;
+      else try { on = sessionStorage.getItem(TV_AUTO) === '1'; } catch (e) { /* ignore */ }
       if (!on || st.mode !== 'none') { lastHref = location.href; tries = 0; return; }
       if (location.href !== lastHref) { lastHref = location.href; tries = 0; }
       if (tries > 8) return;                     // no cards here (a video page): wait for the next page
